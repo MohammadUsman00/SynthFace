@@ -1,0 +1,2166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SynthFace — AI Talking Head Synthesizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #080b12;
+  --bg2: #0d1220;
+  --bg3: #111827;
+  --surface: #141c2e;
+  --surface2: #1a2540;
+  --border: rgba(255,255,255,0.06);
+  --border2: rgba(255,255,255,0.12);
+  --border3: rgba(255,255,255,0.2);
+  --accent: #6c63ff;
+  --accent2: #a78bfa;
+  --accent3: #38bdf8;
+  --green: #34d399;
+  --amber: #fbbf24;
+  --red: #f87171;
+  --pink: #f472b6;
+  --text: #f0f4ff;
+  --text2: #8b9cc8;
+  --text3: #4a5578;
+  --font-display: 'Syne', sans-serif;
+  --font-body: 'Instrument Sans', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+  --r: 10px;
+  --r2: 16px;
+  --r3: 24px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 2px; }
+
+/* NOISE OVERLAY */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 1000; opacity: 0.4;
+}
+
+/* GLOW BLOBS */
+.blob {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(120px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.15;
+}
+.blob-1 { width: 600px; height: 600px; background: var(--accent); top: -200px; left: -100px; }
+.blob-2 { width: 500px; height: 500px; background: var(--accent3); bottom: 200px; right: -150px; }
+.blob-3 { width: 400px; height: 400px; background: var(--pink); top: 50%; left: 40%; }
+
+/* NAV */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(8,11,18,0.8);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 24px;
+  height: 60px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.nav-logo {
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 800;
+  display: flex; align-items: center; gap: 10px;
+}
+.nav-logo-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, var(--accent), var(--accent3));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+}
+.nav-links { display: flex; align-items: center; gap: 6px; }
+.nav-link {
+  padding: 6px 14px; border-radius: 8px;
+  font-size: 13px; color: var(--text2);
+  cursor: pointer; border: none; background: none;
+  font-family: var(--font-body);
+  transition: all 0.2s;
+  text-decoration: none; display: block;
+}
+.nav-link:hover { color: var(--text); background: var(--surface); }
+.nav-badge {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 20px;
+  background: rgba(108,99,255,0.15); border: 1px solid rgba(108,99,255,0.3);
+  font-size: 12px; color: var(--accent2); font-family: var(--font-mono);
+}
+.nav-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* SECTIONS */
+section { position: relative; z-index: 2; }
+.container { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+
+/* ===== HERO ===== */
+#hero {
+  min-height: 100vh;
+  display: flex; align-items: center;
+  padding-top: 60px;
+  padding-bottom: 40px;
+}
+.hero-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 60px;
+  align-items: center;
+  width: 100%;
+}
+.hero-tag {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 20px;
+  background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.25);
+  font-size: 12px; color: var(--accent3); font-family: var(--font-mono);
+  margin-bottom: 24px;
+  letter-spacing: 0.05em;
+}
+.hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 5vw, 68px);
+  font-weight: 800;
+  line-height: 1.05;
+  margin-bottom: 20px;
+  letter-spacing: -0.02em;
+}
+.hero-title span {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 40%, var(--accent3) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-desc {
+  font-size: 16px; color: var(--text2); line-height: 1.75;
+  margin-bottom: 36px; max-width: 480px;
+}
+.hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 48px; }
+.btn-primary {
+  padding: 13px 28px; border-radius: var(--r2);
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none; color: #fff;
+  font-family: var(--font-display); font-weight: 600; font-size: 14px;
+  cursor: pointer; transition: all 0.25s;
+  box-shadow: 0 8px 32px rgba(108,99,255,0.35);
+  letter-spacing: 0.01em;
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(108,99,255,0.5); }
+.btn-secondary {
+  padding: 13px 28px; border-radius: var(--r2);
+  background: var(--surface); border: 1px solid var(--border2); color: var(--text2);
+  font-family: var(--font-display); font-weight: 600; font-size: 14px;
+  cursor: pointer; transition: all 0.25s;
+}
+.btn-secondary:hover { border-color: var(--border3); color: var(--text); background: var(--surface2); }
+.hero-stats { display: flex; gap: 32px; }
+.hero-stat { display: flex; flex-direction: column; gap: 2px; }
+.hero-stat-val { font-family: var(--font-display); font-size: 24px; font-weight: 700; color: var(--text); }
+.hero-stat-lbl { font-size: 12px; color: var(--text3); font-family: var(--font-mono); }
+
+/* HERO VISUAL */
+.hero-visual {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+}
+.hero-card {
+  width: 100%; max-width: 480px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: var(--r3);
+  overflow: hidden;
+  box-shadow: 0 40px 120px rgba(0,0,0,0.6), 0 0 0 1px var(--border);
+}
+.hero-card-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.hch-dots { display: flex; gap: 6px; }
+.hch-dot { width: 10px; height: 10px; border-radius: 50%; }
+.hch-title { font-size: 12px; color: var(--text3); font-family: var(--font-mono); }
+.hero-card-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.video-preview-box {
+  aspect-ratio: 16/9;
+  background: #060910;
+  border-radius: var(--r2);
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  position: relative; overflow: hidden;
+}
+.vpb-face {
+  width: 80px; height: 80px; border-radius: 50%;
+  background: linear-gradient(135deg, #2a2060 0%, #1e3a5f 100%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 36px; position: relative; z-index: 2;
+  box-shadow: 0 0 40px rgba(108,99,255,0.3);
+}
+.vpb-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(108,99,255,0.2);
+  animation: ringpulse 3s ease-in-out infinite;
+}
+.vpb-ring:nth-child(1) { width: 110px; height: 110px; animation-delay: 0s; }
+.vpb-ring:nth-child(2) { width: 145px; height: 145px; animation-delay: 0.5s; }
+.vpb-ring:nth-child(3) { width: 180px; height: 180px; animation-delay: 1s; }
+@keyframes ringpulse { 0%,100%{opacity:0.6;transform:scale(1)} 50%{opacity:0.2;transform:scale(1.03)} }
+.vpb-status {
+  position: absolute; top: 10px; right: 10px;
+  display: flex; align-items: center; gap: 5px;
+  background: rgba(0,0,0,0.5); border-radius: 20px; padding: 4px 10px;
+  font-size: 10px; color: var(--green); font-family: var(--font-mono);
+}
+.vpb-status::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); }
+.vpb-waveform {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; height: 20px;
+}
+.vpb-bar { width: 3px; border-radius: 2px; background: var(--accent2); opacity: 0.7; animation: wave 1.2s ease-in-out infinite; }
+@keyframes wave { 0%,100%{transform:scaleY(0.3)} 50%{transform:scaleY(1)} }
+.gen-stages { display: flex; flex-direction: column; gap: 8px; }
+.gen-stage { display: flex; align-items: center; gap: 10px; }
+.gs-icon { width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
+.gs-icon.done { background: rgba(52,211,153,0.15); color: var(--green); }
+.gs-icon.active { background: rgba(108,99,255,0.2); color: var(--accent2); }
+.gs-icon.wait { background: var(--bg3); color: var(--text3); }
+.gs-label { font-size: 12px; flex: 1; }
+.gs-label.done { color: var(--text2); }
+.gs-label.active { color: var(--text); }
+.gs-label.wait { color: var(--text3); }
+.gs-bar { flex: 2; height: 3px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+.gs-fill { height: 100%; border-radius: 2px; transition: width 0.3s; }
+.gs-fill.done { background: var(--green); width: 100%; }
+.gs-fill.active { background: var(--accent); width: 62%; animation: loading 2s ease-in-out infinite; }
+.gs-fill.wait { background: var(--text3); width: 0%; }
+@keyframes loading { 0%{width:40%} 50%{width:75%} 100%{width:40%} }
+
+/* FLOATING BADGES */
+.hero-badge {
+  position: absolute;
+  padding: 8px 14px; border-radius: 12px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  font-size: 11px; font-family: var(--font-mono);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  white-space: nowrap;
+}
+.hero-badge-1 { top: -16px; left: -30px; color: var(--accent2); }
+.hero-badge-2 { bottom: 20px; right: -30px; color: var(--green); }
+
+/* ===== DIVIDER ===== */
+.section-divider {
+  height: 1px; background: linear-gradient(90deg, transparent, var(--border2) 30%, var(--border2) 70%, transparent);
+  margin: 0 24px;
+}
+
+/* ===== SECTION HEADER ===== */
+.section-header { text-align: center; margin-bottom: 60px; }
+.section-eyebrow {
+  font-family: var(--font-mono); font-size: 12px; color: var(--accent2);
+  letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 12px;
+  display: block;
+}
+.section-title {
+  font-family: var(--font-display); font-size: clamp(28px, 4vw, 48px);
+  font-weight: 800; letter-spacing: -0.02em; line-height: 1.1;
+  margin-bottom: 16px;
+}
+.section-desc { font-size: 16px; color: var(--text2); max-width: 520px; margin: 0 auto; line-height: 1.7; }
+
+/* ===== MAIN APP STUDIO ===== */
+#studio { padding: 100px 0; }
+.studio-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr 260px;
+  gap: 16px;
+  align-items: start;
+}
+.panel-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  overflow: hidden;
+}
+.panel-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.ph-title {
+  font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--text);
+  display: flex; align-items: center; gap: 8px;
+}
+.ph-icon { font-size: 14px; }
+.ph-badge {
+  font-size: 10px; font-family: var(--font-mono);
+  padding: 2px 7px; border-radius: 4px;
+  background: rgba(108,99,255,0.15); color: var(--accent2);
+}
+.panel-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+/* UPLOAD ZONES */
+.upload-zone {
+  border: 1.5px dashed var(--border2);
+  border-radius: var(--r);
+  padding: 20px 16px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  cursor: pointer; transition: all 0.25s;
+  background: rgba(108,99,255,0.03);
+}
+.upload-zone:hover { border-color: var(--accent); background: rgba(108,99,255,0.07); }
+.upload-zone.active { border-color: var(--accent); background: rgba(108,99,255,0.1); }
+.uz-icon {
+  width: 40px; height: 40px; border-radius: 10px;
+  background: rgba(108,99,255,0.15);
+  display: flex; align-items: center; justify-content: center; font-size: 18px;
+}
+.uz-text { text-align: center; }
+.uz-text strong { display: block; font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.uz-text span { font-size: 11px; color: var(--text3); font-family: var(--font-mono); }
+
+/* FACE PREVIEW */
+.face-preview-box {
+  aspect-ratio: 1;
+  background: #060910;
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.fpb-face {
+  width: 80px; height: 80px; border-radius: 50%;
+  background: linear-gradient(135deg, #1e1650, #0f2a45);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 38px; z-index: 2; position: relative;
+}
+.fpb-dot {
+  position: absolute;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--accent); opacity: 0.7;
+  animation: dotpulse 2s ease-in-out infinite;
+}
+@keyframes dotpulse { 0%,100%{opacity:0.7;transform:scale(1)} 50%{opacity:1;transform:scale(1.3)} }
+.fpb-tag {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+  background: rgba(0,0,0,0.7); border-radius: 6px; padding: 4px 10px;
+  font-size: 10px; color: var(--green); font-family: var(--font-mono);
+  white-space: nowrap; display: flex; align-items: center; gap: 5px;
+}
+.fpb-tag::before { content: '✓'; color: var(--green); }
+
+/* WAVEFORM */
+.waveform-box {
+  background: var(--bg3);
+  border-radius: var(--r); padding: 12px;
+  border: 1px solid var(--border);
+}
+.waveform-bars {
+  display: flex; align-items: center; gap: 2px; height: 40px; margin-bottom: 8px;
+}
+.wb { flex: 1; border-radius: 2px; }
+.audio-controls { display: flex; align-items: center; gap: 8px; }
+.play-btn {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+  transition: transform 0.2s;
+}
+.play-btn:hover { transform: scale(1.1); }
+.play-triangle {
+  width: 0; height: 0;
+  border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+  border-left: 9px solid #fff; margin-left: 2px;
+}
+.progress-track {
+  flex: 1; height: 3px; background: var(--bg);
+  border-radius: 2px; position: relative; cursor: pointer;
+}
+.progress-thumb {
+  height: 100%; border-radius: 2px; background: var(--accent);
+  width: 35%; position: relative;
+}
+.progress-thumb::after {
+  content: ''; position: absolute; right: -5px; top: -4px;
+  width: 10px; height: 10px; border-radius: 50%; background: var(--accent2);
+}
+.time-tag { font-size: 11px; color: var(--text3); font-family: var(--font-mono); }
+
+/* LABEL */
+.field-label {
+  font-size: 11px; color: var(--text3); font-family: var(--font-mono);
+  letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 6px;
+}
+
+/* EMOTION GRID */
+.emotion-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+}
+.emo-btn {
+  padding: 8px 6px; border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg3);
+  font-size: 12px; cursor: pointer; text-align: center;
+  color: var(--text2); transition: all 0.2s;
+  font-family: var(--font-body);
+  display: flex; flex-direction: column; gap: 2px; align-items: center;
+}
+.emo-btn:hover { border-color: var(--border2); background: var(--surface2); }
+.emo-btn.active {
+  border-color: var(--accent);
+  background: rgba(108,99,255,0.15);
+  color: var(--accent2);
+}
+.emo-icon { font-size: 16px; }
+
+/* SLIDERS */
+.slider-group { display: flex; flex-direction: column; gap: 10px; }
+.slider-item { display: flex; flex-direction: column; gap: 5px; }
+.slider-row-label {
+  display: flex; justify-content: space-between;
+  font-size: 12px;
+}
+.slider-row-label .slabel { color: var(--text2); }
+.slider-row-label .sval {
+  font-family: var(--font-mono); color: var(--accent2); font-size: 11px;
+  background: rgba(108,99,255,0.12); padding: 1px 6px; border-radius: 4px;
+}
+input[type="range"] {
+  width: 100%; -webkit-appearance: none; height: 3px;
+  background: var(--bg3); border-radius: 2px; outline: none; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--accent2); border: 2px solid var(--bg); cursor: pointer;
+  box-shadow: 0 0 8px rgba(167,139,250,0.5);
+}
+
+/* BG CONTROLS */
+.bg-tabs { display: flex; gap: 4px; background: var(--bg3); padding: 3px; border-radius: 8px; }
+.bg-tab {
+  flex: 1; padding: 6px; border-radius: 6px; border: none;
+  background: none; color: var(--text3); font-size: 11px; cursor: pointer;
+  font-family: var(--font-body); transition: all 0.2s;
+}
+.bg-tab.active { background: var(--surface2); color: var(--text); }
+
+/* CENTER PANEL */
+.center-panel { display: flex; flex-direction: column; gap: 14px; }
+
+/* VIEWPORT */
+.viewport-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  overflow: hidden;
+}
+.viewport-header {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.vh-left { display: flex; align-items: center; gap: 10px; }
+.vh-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px rgba(248,113,113,0.5); }
+.vh-label { font-size: 12px; color: var(--text3); font-family: var(--font-mono); }
+.vh-model-tag {
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.2);
+  border-radius: 6px; padding: 3px 10px;
+  font-size: 11px; color: var(--accent3); font-family: var(--font-mono);
+}
+.viewport-screen {
+  background: #030508;
+  aspect-ratio: 4/3;
+  display: flex; align-items: center; justify-content: center;
+  position: relative; overflow: hidden;
+}
+.vs-grid {
+  position: absolute; inset: 0;
+  background-image: linear-gradient(rgba(108,99,255,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(108,99,255,0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.vs-face-container {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+}
+.vs-face {
+  width: 110px; height: 110px; border-radius: 50%;
+  background: linear-gradient(160deg, #1e1a5e, #0f2e50, #150f3d);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 52px; position: relative;
+  box-shadow: 0 0 60px rgba(108,99,255,0.25), 0 0 120px rgba(108,99,255,0.1);
+}
+.vs-face-ring {
+  position: absolute; border-radius: 50%;
+  border: 1px solid rgba(108,99,255,0.15);
+}
+.vs-face-ring:nth-child(1) { width: 130px; height: 130px; }
+.vs-face-ring:nth-child(2) { width: 155px; height: 155px; opacity: 0.6; }
+.vs-face-ring:nth-child(3) { width: 185px; height: 185px; opacity: 0.3; }
+.vs-mouth-bar {
+  position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%);
+  width: 32px; height: 10px; border-radius: 0 0 16px 16px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  opacity: 0.8; animation: mouthwave 0.8s ease-in-out infinite alternate;
+}
+@keyframes mouthwave { from{height:6px;opacity:0.6} to{height:12px;opacity:1} }
+.vs-crosshair {
+  position: absolute; opacity: 0.2;
+  pointer-events: none;
+}
+.vs-crosshair-h { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--accent3); }
+.vs-crosshair-v { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--accent3); }
+.vs-corner {
+  position: absolute;
+  width: 20px; height: 20px;
+}
+.vs-corner::before, .vs-corner::after { content: ''; position: absolute; background: var(--accent3); }
+.vs-corner-tl { top: 16px; left: 16px; }
+.vs-corner-tl::before { top:0;left:0;width:100%;height:1.5px; }
+.vs-corner-tl::after { top:0;left:0;width:1.5px;height:100%; }
+.vs-corner-tr { top: 16px; right: 16px; }
+.vs-corner-tr::before { top:0;right:0;width:100%;height:1.5px; }
+.vs-corner-tr::after { top:0;right:0;width:1.5px;height:100%; }
+.vs-corner-bl { bottom: 60px; left: 16px; }
+.vs-corner-bl::before { bottom:0;left:0;width:100%;height:1.5px; }
+.vs-corner-bl::after { bottom:0;left:0;width:1.5px;height:100%; }
+.vs-corner-br { bottom: 60px; right: 16px; }
+.vs-corner-br::before { bottom:0;right:0;width:100%;height:1.5px; }
+.vs-corner-br::after { bottom:0;right:0;width:1.5px;height:100%; }
+.vs-overlay-controls {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px;
+}
+.vs-ov-btn {
+  padding: 5px 12px; border-radius: 6px;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.5); font-size: 10px; cursor: pointer;
+  font-family: var(--font-mono); transition: all 0.2s;
+  letter-spacing: 0.04em;
+}
+.vs-ov-btn:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); }
+.vs-ov-btn.active { background: rgba(108,99,255,0.2); border-color: rgba(108,99,255,0.4); color: var(--accent2); }
+.vs-info {
+  position: absolute; top: 12px; left: 16px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.vs-info-chip {
+  background: rgba(0,0,0,0.6); border-radius: 5px; padding: 3px 8px;
+  font-size: 10px; font-family: var(--font-mono); color: rgba(255,255,255,0.5);
+}
+
+/* TIMELINE */
+.timeline-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  overflow: hidden;
+}
+.tl-header {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.tl-title { font-family: var(--font-display); font-size: 13px; font-weight: 600; }
+.tl-tools { display: flex; gap: 6px; }
+.tl-btn {
+  padding: 4px 10px; border-radius: 6px;
+  border: 1px solid var(--border); background: none;
+  color: var(--text3); font-size: 11px; cursor: pointer;
+  font-family: var(--font-mono); transition: all 0.2s;
+}
+.tl-btn:hover { border-color: var(--border2); color: var(--text2); }
+.timeline-body { padding: 14px 18px; }
+.tl-ruler {
+  display: flex; gap: 0; margin-bottom: 8px; padding-left: 62px;
+}
+.tl-ruler-mark {
+  flex: 1; font-size: 9px; color: var(--text3); font-family: var(--font-mono);
+  border-left: 1px solid var(--border); padding-left: 3px;
+}
+.tl-tracks { display: flex; flex-direction: column; gap: 6px; position: relative; }
+.tl-track-row { display: flex; align-items: center; gap: 10px; }
+.tl-track-name {
+  width: 52px; font-size: 10px; color: var(--text3);
+  font-family: var(--font-mono); text-align: right; flex-shrink: 0;
+}
+.tl-track-lane {
+  flex: 1; height: 22px; background: var(--bg3);
+  border-radius: 6px; position: relative; overflow: hidden;
+}
+.tl-segment {
+  position: absolute; top: 3px; bottom: 3px;
+  border-radius: 4px; display: flex; align-items: center;
+  padding: 0 8px; font-size: 10px; font-weight: 500; white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.tl-seg-video { left: 0; width: 78%; background: rgba(108,99,255,0.25); color: #a78bfa; border: 1px solid rgba(108,99,255,0.3); }
+.tl-seg-audio { left: 0; width: 68%; background: rgba(52,211,153,0.15); color: #34d399; border: 1px solid rgba(52,211,153,0.25); }
+.tl-seg-lip { left: 0; width: 73%; background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid rgba(56,189,248,0.25); }
+.tl-seg-bg { left: 0; width: 78%; background: rgba(251,191,36,0.12); color: #fbbf24; border: 1px solid rgba(251,191,36,0.2); }
+.tl-playhead {
+  position: absolute; top: -6px; bottom: -6px; width: 2px;
+  background: var(--accent); left: 35%;
+  pointer-events: none;
+}
+.tl-playhead::before {
+  content: ''; position: absolute; top: 0; left: -4px;
+  border-left: 5px solid transparent; border-right: 5px solid transparent;
+  border-top: 7px solid var(--accent);
+}
+
+/* RIGHT PANEL */
+.right-panel { display: flex; flex-direction: column; gap: 14px; }
+
+/* STATS */
+.stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat-chip {
+  background: var(--bg3); border-radius: var(--r);
+  padding: 12px; border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.sc-val {
+  font-family: var(--font-display); font-size: 22px; font-weight: 700; color: var(--text);
+}
+.sc-lbl { font-size: 10px; color: var(--text3); font-family: var(--font-mono); }
+.sc-trend { font-size: 10px; color: var(--green); margin-top: 2px; }
+
+/* PROGRESS STAGES */
+.prog-stages { display: flex; flex-direction: column; gap: 8px; }
+.prog-stage { display: flex; flex-direction: column; gap: 5px; }
+.ps-row { display: flex; justify-content: space-between; font-size: 11px; }
+.ps-name { color: var(--text2); }
+.ps-pct { font-family: var(--font-mono); color: var(--text3); }
+.ps-track { height: 3px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+.ps-fill { height: 100%; border-radius: 2px; }
+.ps-fill.done { background: var(--green); }
+.ps-fill.active { background: var(--accent); animation: pulse-bar 2s ease-in-out infinite; }
+.ps-fill.idle { background: var(--text3); width: 0; }
+@keyframes pulse-bar { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+/* MODEL SELECTOR */
+.model-options { display: flex; flex-direction: column; gap: 6px; }
+.model-opt {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; border-radius: var(--r);
+  border: 1px solid var(--border);
+  background: var(--bg3); cursor: pointer;
+  transition: all 0.2s;
+}
+.model-opt:hover { border-color: var(--border2); background: var(--surface2); }
+.model-opt.active { border-color: var(--accent); background: rgba(108,99,255,0.1); }
+.model-radio {
+  width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; margin-top: 2px;
+  border: 1.5px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+}
+.model-opt.active .model-radio { border-color: var(--accent); }
+.model-radio-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: none; }
+.model-opt.active .model-radio-dot { display: block; }
+.model-info {}
+.model-name { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 1px; }
+.model-desc { font-size: 10px; color: var(--text3); font-family: var(--font-mono); }
+.model-tags { display: flex; gap: 4px; margin-top: 4px; }
+.model-tag {
+  font-size: 9px; padding: 1px 5px; border-radius: 4px; font-family: var(--font-mono);
+}
+.mt-quality { background: rgba(52,211,153,0.12); color: var(--green); }
+.mt-fast { background: rgba(251,191,36,0.12); color: var(--amber); }
+.mt-full { background: rgba(56,189,248,0.12); color: var(--accent3); }
+
+/* EXPORT PANEL */
+.export-card .panel-body { gap: 12px; }
+.res-options { display: flex; gap: 5px; }
+.res-btn {
+  flex: 1; padding: 7px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg3);
+  font-size: 11px; color: var(--text3); cursor: pointer;
+  font-family: var(--font-mono); text-align: center; transition: all 0.2s;
+}
+.res-btn.active { border-color: var(--accent); background: rgba(108,99,255,0.15); color: var(--accent2); }
+.fmt-options { display: flex; gap: 5px; }
+.fmt-btn {
+  flex: 1; padding: 6px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg3);
+  font-size: 11px; color: var(--text3); cursor: pointer;
+  font-family: var(--font-mono); text-align: center; transition: all 0.2s;
+}
+.fmt-btn.active { border-color: var(--accent3); background: rgba(56,189,248,0.1); color: var(--accent3); }
+
+/* GENERATE BTN */
+.generate-btn {
+  width: 100%; padding: 14px;
+  border-radius: var(--r2);
+  background: linear-gradient(135deg, #6c63ff 0%, #a78bfa 60%, #38bdf8 100%);
+  border: none; color: #fff;
+  font-family: var(--font-display); font-size: 15px; font-weight: 700;
+  cursor: pointer; letter-spacing: 0.02em;
+  transition: all 0.3s;
+  box-shadow: 0 8px 32px rgba(108,99,255,0.4);
+  position: relative; overflow: hidden;
+}
+.generate-btn::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, transparent 30%, rgba(255,255,255,0.1) 50%, transparent 70%);
+  transform: translateX(-100%);
+  transition: transform 0.6s;
+}
+.generate-btn:hover::after { transform: translateX(100%); }
+.generate-btn:hover { transform: translateY(-2px); box-shadow: 0 16px 48px rgba(108,99,255,0.55); }
+
+/* ===== FEATURES SECTION ===== */
+#features { padding: 100px 0; }
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+.feature-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  padding: 28px 24px;
+  transition: all 0.3s;
+  position: relative; overflow: hidden;
+}
+.feature-card::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 0% 0%, rgba(108,99,255,0.08) 0%, transparent 60%);
+  opacity: 0; transition: opacity 0.3s;
+}
+.feature-card:hover { border-color: var(--border2); transform: translateY(-4px); }
+.feature-card:hover::before { opacity: 1; }
+.fc-icon {
+  width: 48px; height: 48px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+  margin-bottom: 18px;
+}
+.fc-icon.purple { background: rgba(108,99,255,0.15); }
+.fc-icon.cyan { background: rgba(56,189,248,0.12); }
+.fc-icon.green { background: rgba(52,211,153,0.12); }
+.fc-icon.amber { background: rgba(251,191,36,0.12); }
+.fc-icon.pink { background: rgba(244,114,182,0.12); }
+.fc-icon.red { background: rgba(248,113,113,0.12); }
+.fc-title { font-family: var(--font-display); font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+.fc-desc { font-size: 13px; color: var(--text2); line-height: 1.65; }
+
+/* ===== PIPELINE SECTION ===== */
+#pipeline { padding: 100px 0; background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%); }
+.pipeline-steps {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0;
+  position: relative;
+}
+.pipeline-steps::before {
+  content: '';
+  position: absolute;
+  top: 34px; left: calc(100%/12); right: calc(100%/12);
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent), var(--accent3));
+  opacity: 0.3; z-index: 0;
+}
+.pipeline-step {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 12px; padding: 0 8px; position: relative; z-index: 1;
+}
+.ps-num {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-size: 18px; font-weight: 700;
+  color: var(--text); position: relative;
+  transition: all 0.3s;
+}
+.ps-num:hover { border-color: var(--accent); background: rgba(108,99,255,0.15); }
+.ps-step-icon {
+  position: absolute; bottom: -4px; right: -4px;
+  width: 20px; height: 20px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; background: var(--bg);
+}
+.ps-step-name { font-size: 12px; font-weight: 600; text-align: center; color: var(--text); font-family: var(--font-display); }
+.ps-step-sub { font-size: 10px; color: var(--text3); text-align: center; font-family: var(--font-mono); }
+
+/* ===== SPECS SECTION ===== */
+#specs { padding: 100px 0; }
+.specs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: start;
+}
+.specs-list { display: flex; flex-direction: column; gap: 0; }
+.spec-item {
+  display: flex; gap: 16px; align-items: flex-start;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.spec-item:first-child { padding-top: 0; border-top: 1px solid var(--border); }
+.spec-key {
+  width: 130px; flex-shrink: 0;
+  font-family: var(--font-mono); font-size: 12px; color: var(--text3);
+  text-transform: uppercase; letter-spacing: 0.05em;
+  padding-top: 2px;
+}
+.spec-val { font-size: 14px; color: var(--text2); line-height: 1.6; }
+.spec-val strong { color: var(--text); font-weight: 600; }
+.spec-val .mono { font-family: var(--font-mono); color: var(--accent2); font-size: 13px; }
+.terminal-box {
+  background: #020408;
+  border-radius: var(--r2);
+  border: 1px solid var(--border2);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+.terminal-header {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+.terminal-dots { display: flex; gap: 6px; }
+.td { width: 12px; height: 12px; border-radius: 50%; }
+.td-r { background: #ff5f57; }
+.td-y { background: #febc2e; }
+.td-g { background: #28c840; }
+.terminal-title { font-size: 12px; color: var(--text3); margin-left: 8px; }
+.terminal-body { padding: 20px 24px; font-size: 12px; line-height: 2; color: #6b7aaa; }
+.t-cmd { color: #a78bfa; }
+.t-out { color: #64748b; }
+.t-ok { color: var(--green); }
+.t-info { color: var(--accent3); }
+.t-prompt { color: #38bdf8; }
+.t-comment { color: #374151; }
+.t-cursor { display: inline-block; width: 8px; height: 14px; background: var(--accent2); animation: blink 1.2s infinite; vertical-align: middle; }
+@keyframes blink { 0%,49%{opacity:1} 50%,100%{opacity:0} }
+
+/* ===== FOOTER ===== */
+footer {
+  padding: 60px 0 30px;
+  border-top: 1px solid var(--border);
+}
+.footer-inner {
+  display: flex; flex-direction: column; gap: 40px;
+}
+.footer-top {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 40px; flex-wrap: wrap;
+}
+.footer-brand {}
+.footer-logo { font-family: var(--font-display); font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+.footer-tagline { font-size: 13px; color: var(--text3); max-width: 260px; line-height: 1.6; }
+.footer-links { display: flex; gap: 60px; flex-wrap: wrap; }
+.footer-col { display: flex; flex-direction: column; gap: 10px; }
+.footer-col-title { font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.footer-link { font-size: 13px; color: var(--text3); cursor: pointer; transition: color 0.2s; text-decoration: none; }
+.footer-link:hover { color: var(--text2); }
+.footer-bottom {
+  display: flex; justify-content: space-between; align-items: center;
+  padding-top: 20px; border-top: 1px solid var(--border);
+  font-size: 12px; color: var(--text3); font-family: var(--font-mono);
+  flex-wrap: wrap; gap: 12px;
+}
+.footer-badges { display: flex; gap: 8px; }
+.f-badge {
+  padding: 4px 10px; border-radius: 6px; font-size: 10px;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text3);
+}
+
+/* ===== SECTION SEPARATOR ===== */
+.sep-line {
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--border2) 20%, var(--border2) 80%, transparent 100%);
+  margin: 0 48px;
+}
+
+/* RESPONSIVE */
+@media (max-width: 1100px) {
+  .studio-layout { grid-template-columns: 240px 1fr 230px; }
+  .features-grid { grid-template-columns: repeat(2, 1fr); }
+  .pipeline-steps { grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .pipeline-steps::before { display: none; }
+}
+@media (max-width: 900px) {
+  .hero-inner { grid-template-columns: 1fr; gap: 40px; }
+  .hero-visual { display: none; }
+  .studio-layout { grid-template-columns: 1fr; }
+  .features-grid { grid-template-columns: 1fr; }
+  .specs-grid { grid-template-columns: 1fr; }
+  .nav-links { display: none; }
+  .pipeline-steps { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .container { padding: 0 16px; }
+  .hero-stats { gap: 20px; flex-wrap: wrap; }
+  .pipeline-steps { grid-template-columns: 1fr; }
+  .emotion-grid { grid-template-columns: repeat(2, 1fr); }
+  .footer-top { flex-direction: column; }
+  .footer-links { gap: 30px; }
+}
+
+/* ANIMATION ON LOAD */
+@keyframes fadein { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+.hero-left > * { animation: fadein 0.6s ease both; }
+.hero-left > :nth-child(1) { animation-delay: 0.1s; }
+.hero-left > :nth-child(2) { animation-delay: 0.2s; }
+.hero-left > :nth-child(3) { animation-delay: 0.3s; }
+.hero-left > :nth-child(4) { animation-delay: 0.4s; }
+.hero-left > :nth-child(5) { animation-delay: 0.5s; }
+.hero-visual { animation: fadein 0.8s ease 0.3s both; }
+</style>
+</head>
+<body>
+
+<input type="file" id="photoFile" accept=".jpg,.jpeg,.png,.webp,image/*" style="position:absolute;width:0;height:0;opacity:0;pointer-events:none" tabindex="-1" aria-hidden="true">
+<input type="file" id="audioFile" accept=".mp3,.wav,.ogg,.m4a,audio/*" style="position:absolute;width:0;height:0;opacity:0;pointer-events:none" tabindex="-1" aria-hidden="true">
+<input type="file" id="bgFile" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mov,video/*,image/*" style="position:absolute;width:0;height:0;opacity:0;pointer-events:none" tabindex="-1" aria-hidden="true">
+
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <div class="nav-logo-icon">🎭</div>
+    SynthFace
+  </div>
+  <div class="nav-links">
+    <a class="nav-link" href="#studio">Studio</a>
+    <a class="nav-link" href="#features">Features</a>
+    <a class="nav-link" href="#pipeline">Pipeline</a>
+    <a class="nav-link" href="#specs">Specs</a>
+  </div>
+  <div class="nav-badge">GPU · CUDA 11.8 Ready</div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="container">
+    <div class="hero-inner">
+      <div class="hero-left">
+        <div class="hero-tag">⚡ 100% Local · No API · Open Source</div>
+        <h1 class="hero-title">
+          Turn Any Photo<br>Into a <span>Talking Head</span><br>Video
+        </h1>
+        <p class="hero-desc">
+          Upload a single portrait photo and any audio clip. SynthFace uses First Order Motion Model + Wav2Lip to generate photorealistic talking head videos entirely on your machine — no cloud, no subscriptions.
+        </p>
+        <div class="hero-actions">
+          <button class="btn-primary" onclick="document.getElementById('studio').scrollIntoView({behavior:'smooth'})">Open Studio →</button>
+          <button class="btn-secondary">View on GitHub</button>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat">
+            <div class="hero-stat-val">3</div>
+            <div class="hero-stat-lbl">DL Models</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-val">1080p</div>
+            <div class="hero-stat-lbl">Max Output</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-val">6</div>
+            <div class="hero-stat-lbl">Emotions</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-val">0$</div>
+            <div class="hero-stat-lbl">API Cost</div>
+          </div>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <div class="hero-badge hero-badge-1">FOMM + Wav2Lip</div>
+        <div class="hero-card">
+          <div class="hero-card-header">
+            <div class="hch-dots">
+              <div class="hch-dot" style="background:#ff5f57"></div>
+              <div class="hch-dot" style="background:#febc2e"></div>
+              <div class="hch-dot" style="background:#28c840"></div>
+            </div>
+            <span class="hch-title">synthface — studio.py</span>
+          </div>
+          <div class="hero-card-body">
+            <div class="video-preview-box">
+              <div class="vpb-ring"></div>
+              <div class="vpb-ring"></div>
+              <div class="vpb-ring"></div>
+              <div class="vpb-face">👤</div>
+              <div class="vpb-status">GENERATING</div>
+              <div class="vpb-waveform" id="heroWave"></div>
+            </div>
+            <div class="gen-stages">
+              <div class="gen-stage">
+                <div class="gs-icon done">✓</div>
+                <span class="gs-label done">Face landmark detection</span>
+                <div class="gs-bar"><div class="gs-fill done"></div></div>
+              </div>
+              <div class="gen-stage">
+                <div class="gs-icon done">✓</div>
+                <span class="gs-label done">FOMM motion synthesis</span>
+                <div class="gs-bar"><div class="gs-fill done"></div></div>
+              </div>
+              <div class="gen-stage">
+                <div class="gs-icon active">⟳</div>
+                <span class="gs-label active">Wav2Lip sync rendering</span>
+                <div class="gs-bar"><div class="gs-fill active"></div></div>
+              </div>
+              <div class="gen-stage">
+                <div class="gs-icon wait">○</div>
+                <span class="gs-label wait">Video composition</span>
+                <div class="gs-bar"><div class="gs-fill wait"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="hero-badge hero-badge-2">Sync Score: 94.2%</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="sep-line"></div>
+
+<!-- STUDIO -->
+<section id="studio">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-eyebrow">// Main Interface</span>
+      <h2 class="section-title">Generation Studio</h2>
+      <p class="section-desc">Everything you need to synthesize, control, and export your talking head video.</p>
+    </div>
+
+    <div class="studio-layout">
+
+      <!-- LEFT PANEL -->
+      <div style="display:flex;flex-direction:column;gap:14px;">
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="ph-title"><span class="ph-icon">🖼</span> Source Photo</div>
+            <span class="ph-badge">Step 1</span>
+          </div>
+          <div class="panel-body">
+            <div class="upload-zone" id="photoZone">
+              <div class="uz-icon">📂</div>
+              <div class="uz-text">
+                <strong>Drop photo here</strong>
+                <span>JPG · PNG · WEBP · max 10MB</span>
+              </div>
+            </div>
+            <div class="face-preview-box" id="facePreviewBox">
+              <img id="facePreviewImg" alt="" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:1">
+              <div id="landmarkLayer" style="position:absolute;inset:0;pointer-events:none;z-index:2"></div>
+              <div class="fpb-face" id="fpbFacePlaceholder">👤</div>
+              <div class="fpb-tag" id="faceStatusTag">Face mesh pending</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="ph-title"><span class="ph-icon">🎙</span> Audio Input</div>
+            <span class="ph-badge">Step 2</span>
+          </div>
+          <div class="panel-body">
+            <div class="upload-zone" id="audioZone">
+              <div class="uz-icon">🎵</div>
+              <div class="uz-text">
+                <strong>Drop audio or record</strong>
+                <span>MP3 · WAV · OGG · M4A</span>
+              </div>
+            </div>
+            <div class="waveform-box">
+              <div class="waveform-bars" id="studioWave"></div>
+              <div class="audio-controls">
+                <button type="button" class="play-btn" id="playAudioBtn"><div class="play-triangle"></div></button>
+                <div class="progress-track" id="audioProgressTrack">
+                  <div class="progress-thumb" id="audioProgressThumb"></div>
+                </div>
+                <span class="time-tag" id="audioTimeTag">0:00 / 0:00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- CENTER PANEL -->
+      <div class="center-panel">
+
+        <div class="viewport-card">
+          <div class="viewport-header">
+            <div class="vh-left">
+              <div class="vh-dot"></div>
+              <div class="vh-label">PREVIEW — 720p · 25fps</div>
+            </div>
+            <div class="vh-model-tag">FOMM + Wav2Lip</div>
+          </div>
+          <div class="viewport-screen" id="viewportScreen">
+            <video id="previewVideo" playsinline muted style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:6;background:#030508"></video>
+            <div class="vs-grid"></div>
+            <div class="vs-crosshair">
+              <div class="vs-crosshair-h"></div>
+              <div class="vs-crosshair-v"></div>
+            </div>
+            <div class="vs-corner vs-corner-tl"></div>
+            <div class="vs-corner vs-corner-tr"></div>
+            <div class="vs-corner vs-corner-bl"></div>
+            <div class="vs-corner vs-corner-br"></div>
+            <div class="vs-face-container">
+              <div class="vs-face">
+                <div class="vs-face-ring"></div>
+                <div class="vs-face-ring"></div>
+                <div class="vs-face-ring"></div>
+                👤
+                <div class="vs-mouth-bar"></div>
+              </div>
+            </div>
+            <div class="vs-info">
+              <div class="vs-info-chip">frame 142/300</div>
+              <div class="vs-info-chip">yaw: 0° pitch: 0°</div>
+              <div class="vs-info-chip">emotion: neutral</div>
+            </div>
+            <div class="vs-overlay-controls">
+              <button class="vs-ov-btn active">Landmarks</button>
+              <button class="vs-ov-btn">Wireframe</button>
+              <button class="vs-ov-btn">Flow</button>
+              <button class="vs-ov-btn">Depth</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="timeline-card">
+          <div class="tl-header">
+            <span class="tl-title">Timeline</span>
+            <div class="tl-tools">
+              <button class="tl-btn">⊞ Snap</button>
+              <button class="tl-btn">+ / −</button>
+              <button class="tl-btn">⟲ Reset</button>
+            </div>
+          </div>
+          <div class="timeline-body">
+            <div class="tl-ruler">
+              <div class="tl-ruler-mark">0s</div>
+              <div class="tl-ruler-mark">2s</div>
+              <div class="tl-ruler-mark">4s</div>
+              <div class="tl-ruler-mark">6s</div>
+              <div class="tl-ruler-mark">8s</div>
+              <div class="tl-ruler-mark">10s</div>
+              <div class="tl-ruler-mark">12s</div>
+            </div>
+            <div class="tl-tracks">
+              <div class="tl-track-row">
+                <span class="tl-track-name">Video</span>
+                <div class="tl-track-lane">
+                  <div class="tl-segment tl-seg-video">FOMM frames</div>
+                  <div class="tl-playhead"></div>
+                </div>
+              </div>
+              <div class="tl-track-row">
+                <span class="tl-track-name">Audio</span>
+                <div class="tl-track-lane">
+                  <div class="tl-segment tl-seg-audio">input audio</div>
+                </div>
+              </div>
+              <div class="tl-track-row">
+                <span class="tl-track-name">LipSync</span>
+                <div class="tl-track-lane">
+                  <div class="tl-segment tl-seg-lip">wav2lip output</div>
+                </div>
+              </div>
+              <div class="tl-track-row">
+                <span class="tl-track-name">BG</span>
+                <div class="tl-track-lane">
+                  <div class="tl-segment tl-seg-bg">background layer</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT PANEL -->
+      <div class="right-panel">
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="ph-title"><span class="ph-icon">🎭</span> Emotion</div>
+          </div>
+          <div class="panel-body">
+            <div class="emotion-grid">
+              <button class="emo-btn active" onclick="selectEmo(this)"><span class="emo-icon">😐</span>Neutral</button>
+              <button class="emo-btn" onclick="selectEmo(this)"><span class="emo-icon">😊</span>Happy</button>
+              <button class="emo-btn" onclick="selectEmo(this)"><span class="emo-icon">😢</span>Sad</button>
+              <button class="emo-btn" onclick="selectEmo(this)"><span class="emo-icon">😲</span>Surprised</button>
+              <button class="emo-btn" onclick="selectEmo(this)"><span class="emo-icon">😠</span>Angry</button>
+              <button class="emo-btn" onclick="selectEmo(this)"><span class="emo-icon">😨</span>Fearful</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="ph-title"><span class="ph-icon">🔄</span> Head Pose</div>
+          </div>
+          <div class="panel-body">
+            <div class="slider-group">
+              <div class="slider-item">
+                <div class="slider-row-label">
+                  <span class="slabel">Yaw (left–right)</span>
+                  <span class="sval" id="yawVal">0°</span>
+                </div>
+                <input type="range" min="-30" max="30" value="0" step="1"
+                  oninput="document.getElementById('yawVal').textContent=this.value+'°'">
+              </div>
+              <div class="slider-item">
+                <div class="slider-row-label">
+                  <span class="slabel">Pitch (up–down)</span>
+                  <span class="sval" id="pitchVal">0°</span>
+                </div>
+                <input type="range" min="-20" max="20" value="0" step="1"
+                  oninput="document.getElementById('pitchVal').textContent=this.value+'°'">
+              </div>
+              <div class="slider-item">
+                <div class="slider-row-label">
+                  <span class="slabel">Roll (tilt)</span>
+                  <span class="sval" id="rollVal">0°</span>
+                </div>
+                <input type="range" min="-15" max="15" value="0" step="1"
+                  oninput="document.getElementById('rollVal').textContent=this.value+'°'">
+              </div>
+              <div class="slider-item">
+                <div class="slider-row-label">
+                  <span class="slabel">Expression intensity</span>
+                  <span class="sval" id="intensityVal">65%</span>
+                </div>
+                <input type="range" min="0" max="100" value="65" step="1"
+                  oninput="document.getElementById('intensityVal').textContent=this.value+'%'">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="ph-title"><span class="ph-icon">🖼</span> Background</div>
+          </div>
+          <div class="panel-body">
+            <div class="bg-tabs">
+              <button class="bg-tab active" onclick="selectTab(this)">Remove</button>
+              <button class="bg-tab" onclick="selectTab(this)">Blur</button>
+              <button class="bg-tab" onclick="selectTab(this)">Custom</button>
+              <button class="bg-tab" onclick="selectTab(this)">Keep</button>
+            </div>
+            <div class="upload-zone" id="bgZone" style="padding:12px">
+              <div class="uz-text">
+                <strong>Drop background</strong>
+                <span>Image or video file</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="ph-title"><span class="ph-icon">🤖</span> Model</div>
+          </div>
+          <div class="panel-body">
+            <div class="model-options">
+              <div class="model-opt active" onclick="selectModel(this)">
+                <div class="model-radio"><div class="model-radio-dot"></div></div>
+                <div class="model-info">
+                  <div class="model-name">FOMM + Wav2Lip</div>
+                  <div class="model-desc">Best quality output</div>
+                  <div class="model-tags">
+                    <span class="model-tag mt-quality">High quality</span>
+                    <span class="model-tag mt-full">Full control</span>
+                  </div>
+                </div>
+              </div>
+              <div class="model-opt" onclick="selectModel(this)">
+                <div class="model-radio"><div class="model-radio-dot"></div></div>
+                <div class="model-info">
+                  <div class="model-name">Wav2Lip only</div>
+                  <div class="model-desc">Faster inference</div>
+                  <div class="model-tags"><span class="model-tag mt-fast">2× faster</span></div>
+                </div>
+              </div>
+              <div class="model-opt" onclick="selectModel(this)">
+                <div class="model-radio"><div class="model-radio-dot"></div></div>
+                <div class="model-info">
+                  <div class="model-name">SadTalker</div>
+                  <div class="model-desc">Full body animation</div>
+                  <div class="model-tags"><span class="model-tag mt-full">Pose driven</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card export-card">
+          <div class="panel-header">
+            <div class="ph-title"><span class="ph-icon">📤</span> Export</div>
+          </div>
+          <div class="panel-body">
+            <div>
+              <div class="field-label">Resolution</div>
+              <div class="res-options">
+                <button class="res-btn" onclick="selectRes(this)">480p</button>
+                <button class="res-btn active" onclick="selectRes(this)">720p</button>
+                <button class="res-btn" onclick="selectRes(this)">1080p</button>
+              </div>
+            </div>
+            <div>
+              <div class="field-label">Format</div>
+              <div class="fmt-options">
+                <button class="fmt-btn active" onclick="selectFmt(this)">MP4</button>
+                <button class="fmt-btn" onclick="selectFmt(this)">WEBM</button>
+                <button class="fmt-btn" onclick="selectFmt(this)">GIF</button>
+              </div>
+            </div>
+            <div class="slider-item">
+              <div class="slider-row-label">
+                <span class="slabel">Frame Rate</span>
+                <span class="sval" id="fpsVal">25 fps</span>
+              </div>
+              <input type="range" min="12" max="60" value="25" step="1"
+                oninput="document.getElementById('fpsVal').textContent=this.value+' fps'">
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-chip">
+            <div class="sc-val" id="estGenTime">—</div>
+            <div class="sc-lbl">est. gen time</div>
+            <div class="sc-trend" id="estGenTrend"></div>
+          </div>
+          <div class="stat-chip">
+            <div class="sc-val" id="syncScoreVal">—</div>
+            <div class="sc-lbl">sync score</div>
+            <div class="sc-trend" id="syncScoreTrend"></div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div class="ph-title">Pipeline Progress</div>
+          </div>
+          <div class="panel-body">
+            <div class="prog-stages">
+              <div class="prog-stage">
+                <div class="ps-row"><span class="ps-name">Landmark detection</span><span class="ps-pct">100%</span></div>
+                <div class="ps-track"><div class="ps-fill done" style="width:100%"></div></div>
+              </div>
+              <div class="prog-stage">
+                <div class="ps-row"><span class="ps-name">FOMM synthesis</span><span class="ps-pct">100%</span></div>
+                <div class="ps-track"><div class="ps-fill done" style="width:100%"></div></div>
+              </div>
+              <div class="prog-stage">
+                <div class="ps-row"><span class="ps-name">Wav2Lip rendering</span><span class="ps-pct">62%</span></div>
+                <div class="ps-track"><div class="ps-fill active" style="width:62%"></div></div>
+              </div>
+              <div class="prog-stage">
+                <div class="ps-row"><span class="ps-name">BG replacement</span><span class="ps-pct">0%</span></div>
+                <div class="ps-track"><div class="ps-fill idle" style="width:0%"></div></div>
+              </div>
+              <div class="prog-stage">
+                <div class="ps-row"><span class="ps-name">Video composition</span><span class="ps-pct">0%</span></div>
+                <div class="ps-track"><div class="ps-fill idle" style="width:0%"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="generate-btn" id="generateBtn">⚡ Generate Video</button>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="sep-line" style="margin-top:80px"></div>
+
+<!-- FEATURES -->
+<section id="features">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-eyebrow">// Capabilities</span>
+      <h2 class="section-title">Everything Built In</h2>
+      <p class="section-desc">A complete local pipeline — no internet required after setup.</p>
+    </div>
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="fc-icon purple">🎯</div>
+        <div class="fc-title">68-Point Face Mesh</div>
+        <div class="fc-desc">MediaPipe face landmark detection with full mesh overlay. Auto-aligns and crops the face region for optimal model input.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon cyan">🔊</div>
+        <div class="fc-title">Wav2Lip Sync</div>
+        <div class="fc-desc">State-of-the-art lip synchronization using the Wav2Lip GAN model. Achieves up to 94% lip-sync accuracy on diverse audio.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon green">🎭</div>
+        <div class="fc-title">Emotion Control</div>
+        <div class="fc-desc">6 emotion presets injected as latent vectors into FOMM's keypoint predictor: neutral, happy, sad, surprised, angry, fearful.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon amber">🔄</div>
+        <div class="fc-title">Head Pose Warping</div>
+        <div class="fc-desc">Fine-grained control over yaw, pitch, and roll with direct keypoint manipulation. Natural-looking head motion at any angle.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon pink">🖼</div>
+        <div class="fc-title">Background Replacement</div>
+        <div class="fc-desc">Powered by U2Net (rembg) for clean background segmentation. Remove, blur, or replace with any custom image or video.</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-icon red">📤</div>
+        <div class="fc-title">Flexible Export</div>
+        <div class="fc-desc">Export to MP4 (H.264), WEBM (VP9), or GIF at 480p/720p/1080p, from 12 to 60fps. FFmpeg handles all encoding locally.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="sep-line"></div>
+
+<!-- PIPELINE -->
+<section id="pipeline">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-eyebrow">// Architecture</span>
+      <h2 class="section-title">6-Stage Pipeline</h2>
+      <p class="section-desc">Every stage is modular, inspectable, and replaceable.</p>
+    </div>
+    <div class="pipeline-steps">
+      <div class="pipeline-step">
+        <div class="ps-num">
+          01
+          <div class="ps-step-icon" style="background:rgba(52,211,153,0.15);color:var(--green)">✓</div>
+        </div>
+        <div class="ps-step-name">Face Detect</div>
+        <div class="ps-step-sub">MediaPipe · dlib</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">
+          02
+          <div class="ps-step-icon" style="background:rgba(108,99,255,0.15);color:var(--accent2)">⚙</div>
+        </div>
+        <div class="ps-step-name">FOMM Motion</div>
+        <div class="ps-step-sub">Keypoint synthesis</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">
+          03
+          <div class="ps-step-icon" style="background:rgba(56,189,248,0.15);color:var(--accent3)">🔊</div>
+        </div>
+        <div class="ps-step-name">Wav2Lip</div>
+        <div class="ps-step-sub">Lip sync GAN</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">
+          04
+          <div class="ps-step-icon" style="background:rgba(251,191,36,0.15);color:var(--amber)">🎭</div>
+        </div>
+        <div class="ps-step-name">Emotion Inject</div>
+        <div class="ps-step-sub">Latent vector warp</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">
+          05
+          <div class="ps-step-icon" style="background:rgba(244,114,182,0.15);color:var(--pink)">🖼</div>
+        </div>
+        <div class="ps-step-name">BG Removal</div>
+        <div class="ps-step-sub">rembg · U2Net</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">
+          06
+          <div class="ps-step-icon" style="background:rgba(248,113,113,0.15);color:var(--red)">📦</div>
+        </div>
+        <div class="ps-step-name">FFmpeg Export</div>
+        <div class="ps-step-sub">H.264 / VP9 / GIF</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="sep-line"></div>
+
+<!-- SPECS -->
+<section id="specs">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-eyebrow">// Technical Details</span>
+      <h2 class="section-title">Under the Hood</h2>
+    </div>
+    <div class="specs-grid">
+      <div>
+        <div class="specs-list">
+          <div class="spec-item">
+            <div class="spec-key">Framework</div>
+            <div class="spec-val"><strong>FastAPI</strong> backend · <strong>React + Vite</strong> frontend</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">DL Runtime</div>
+            <div class="spec-val"><span class="mono">PyTorch 2.x</span> · CUDA 11.8 · CPU fallback</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">Model 1</div>
+            <div class="spec-val"><strong>First Order Motion Model</strong> — vox-cpk.pth.tar checkpoint</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">Model 2</div>
+            <div class="spec-val"><strong>Wav2Lip GAN</strong> — wav2lip_gan.pth checkpoint</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">Model 3</div>
+            <div class="spec-val"><strong>SadTalker</strong> — full audio-driven head animation</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">BG Removal</div>
+            <div class="spec-val"><span class="mono">rembg</span> using <strong>U2Net</strong> — runs 100% local</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">Task Queue</div>
+            <div class="spec-val"><strong>Celery + Redis</strong> for async generation jobs</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">Video Processing</div>
+            <div class="spec-val"><strong>FFmpeg</strong> — H.264, VP9, GIF encoding</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">Training Data</div>
+            <div class="spec-val"><strong>VoxCeleb</strong>, <strong>LRW</strong> — free academic datasets</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-key">Deployment</div>
+            <div class="spec-val"><strong>Docker Compose</strong> with NVIDIA GPU passthrough</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="terminal-box">
+          <div class="terminal-header">
+            <div class="terminal-dots">
+              <div class="td td-r"></div>
+              <div class="td td-y"></div>
+              <div class="td td-g"></div>
+            </div>
+            <span class="terminal-title">setup.sh · bash</span>
+          </div>
+          <div class="terminal-body">
+<span class="t-comment"># SynthFace Local Setup</span><br>
+<span class="t-prompt">$</span> <span class="t-cmd">bash setup.sh</span><br>
+<span class="t-out">→ Creating Python virtualenv...</span><br>
+<span class="t-ok">✓ venv created</span><br>
+<span class="t-out">→ Installing PyTorch (CUDA 11.8)...</span><br>
+<span class="t-ok">✓ torch==2.1.0+cu118</span><br>
+<span class="t-out">→ Cloning FOMM repo...</span><br>
+<span class="t-ok">✓ first-order-model cloned</span><br>
+<span class="t-out">→ Downloading vox-cpk.pth.tar...</span><br>
+<span class="t-ok">✓ 229MB checkpoint saved</span><br>
+<span class="t-out">→ Cloning Wav2Lip repo...</span><br>
+<span class="t-ok">✓ Wav2Lip cloned</span><br>
+<span class="t-out">→ Downloading wav2lip_gan.pth...</span><br>
+<span class="t-ok">✓ 422MB checkpoint saved</span><br>
+<span class="t-out">→ Starting Redis...</span><br>
+<span class="t-ok">✓ Redis running on :6379</span><br>
+<span class="t-out">→ Starting FastAPI server...</span><br>
+<span class="t-ok">✓ API running on http://localhost:8000</span><br>
+<span class="t-out">→ Starting React frontend...</span><br>
+<span class="t-ok">✓ UI running on http://localhost:5173</span><br>
+<span class="t-info">Ready! Open http://localhost:5173</span><br>
+<span class="t-prompt">$</span> <span class="t-cursor"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="container">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <div class="footer-logo">🎭 SynthFace</div>
+          <div class="footer-tagline">AI Talking Head Synthesizer — 100% local, open source, no API costs.</div>
+        </div>
+        <div class="footer-links">
+          <div class="footer-col">
+            <div class="footer-col-title">Models</div>
+            <a class="footer-link">First Order Motion Model</a>
+            <a class="footer-link">Wav2Lip GAN</a>
+            <a class="footer-link">SadTalker</a>
+            <a class="footer-link">U2Net (rembg)</a>
+          </div>
+          <div class="footer-col">
+            <div class="footer-col-title">Stack</div>
+            <a class="footer-link">FastAPI Backend</a>
+            <a class="footer-link">React + Vite</a>
+            <a class="footer-link">Celery + Redis</a>
+            <a class="footer-link">Docker Compose</a>
+          </div>
+          <div class="footer-col">
+            <div class="footer-col-title">Datasets</div>
+            <a class="footer-link">VoxCeleb</a>
+            <a class="footer-link">LRW (Lip Reading)</a>
+            <a class="footer-link">COCO (optional)</a>
+            <a class="footer-link">WikiArt (optional)</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>SynthFace · Built with PyTorch · Open Source · Local-first AI</span>
+        <div class="footer-badges">
+          <span class="f-badge">No API</span>
+          <span class="f-badge">GPU Ready</span>
+          <span class="f-badge">MIT License</span>
+          <span class="f-badge">Python 3.10+</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+// WAVEFORM GENERATORS
+function makeWave(id, count, accent) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  for (let i = 0; i < count; i++) {
+    const h = Math.round(6 + Math.abs(Math.sin(i * 0.47)) * 30 + Math.random() * 12);
+    const b = document.createElement('div');
+    b.className = 'wb';
+    const played = i < Math.floor(count * 0.35);
+    b.style.height = h + 'px';
+    b.style.background = played ? accent : 'rgba(139,156,200,0.2)';
+    b.style.opacity = played ? '1' : '0.5';
+    if (played) {
+      b.style.animation = `wave ${(0.8 + Math.random() * 0.6).toFixed(2)}s ease-in-out ${(Math.random()*0.5).toFixed(2)}s infinite`;
+    }
+    el.appendChild(b);
+  }
+}
+makeWave('heroWave', 30, '#6c63ff');
+makeWave('studioWave', 50, '#6c63ff');
+
+/* --- Backend API connection (keeps existing layout/styles) --- */
+(function () {
+  var originOk = /^https?:/.test(window.location.protocol || '');
+  var API_BASE = (window.SYNTHFACE_API || (originOk ? window.location.origin : 'http://127.0.0.1:8000')).replace(/\/$/, '');
+
+  const state = {
+    photo_path: null,
+    audio_path: null,
+    custom_bg_path: null,
+    audioDuration: 0,
+    peaks: [],
+    job_id: null,
+    audioObj: null,
+    ws: null
+  };
+
+  function wsUrl(jobId) {
+    if (API_BASE.indexOf('https') === 0) return 'wss://' + API_BASE.slice(8) + '/ws/' + jobId;
+    if (API_BASE.indexOf('http') === 0) return 'ws://' + API_BASE.slice(7) + '/ws/' + jobId;
+    return 'ws://127.0.0.1:8000/ws/' + jobId;
+  }
+
+  function toast(msg, isErr) {
+    const t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;bottom:24px;right:24px;max-width:320px;padding:12px 16px;border-radius:10px;z-index:10000;font-size:13px;line-height:1.4;background:' +
+      (isErr ? 'rgba(127,29,29,0.95)' : 'rgba(30,27,75,0.95)') + ';color:#f0f4ff;box-shadow:0 8px 32px rgba(0,0,0,0.4)';
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 4500);
+  }
+
+  function fmtTime(s) {
+    s = Math.max(0, s || 0);
+    var m = Math.floor(s / 60);
+    var sec = Math.floor(s % 60);
+    return m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+
+  function renderStudioWave(peaks, accent) {
+    var el = document.getElementById('studioWave');
+    if (!el) return;
+    el.innerHTML = '';
+    var n = peaks && peaks.length ? peaks.length : 50;
+    for (var i = 0; i < n; i++) {
+      var pk = peaks && peaks.length ? peaks[Math.floor(i * peaks.length / n)] : 0.3;
+      var h = Math.round(6 + pk * 34);
+      var b = document.createElement('div');
+      b.className = 'wb';
+      b.style.height = h + 'px';
+      b.style.background = accent || '#6c63ff';
+      b.style.opacity = '0.85';
+      el.appendChild(b);
+    }
+  }
+
+  function drawLandmarks(landmarks) {
+    var layer = document.getElementById('landmarkLayer');
+    if (!layer) return;
+    layer.innerHTML = '';
+    if (!landmarks || !landmarks.length) return;
+    landmarks.forEach(function (lm) {
+      var d = document.createElement('div');
+      d.className = 'fpb-dot';
+      d.style.position = 'absolute';
+      d.style.left = (lm.x * 100) + '%';
+      d.style.top = (lm.y * 100) + '%';
+      d.style.transform = 'translate(-50%,-50%)';
+      layer.appendChild(d);
+    });
+  }
+
+  async function uploadPhoto(file) {
+    var fd = new FormData();
+    fd.append('file', file);
+    var res = await fetch(API_BASE + '/api/upload/photo', { method: 'POST', body: fd });
+    if (!res.ok) {
+      var err = await res.json().catch(function () { return {}; });
+      throw new Error(err.detail || res.statusText || 'Photo upload failed');
+    }
+    return res.json();
+  }
+
+  async function uploadAudio(file) {
+    var fd = new FormData();
+    fd.append('file', file);
+    var res = await fetch(API_BASE + '/api/upload/audio', { method: 'POST', body: fd });
+    if (!res.ok) {
+      var err = await res.json().catch(function () { return {}; });
+      throw new Error((err.detail && (typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail))) || res.statusText || 'Audio upload failed');
+    }
+    return res.json();
+  }
+
+  async function uploadBackground(file) {
+    var fd = new FormData();
+    fd.append('file', file);
+    var res = await fetch(API_BASE + '/api/upload/background', { method: 'POST', body: fd });
+    if (!res.ok) {
+      var err = await res.json().catch(function () { return {}; });
+      throw new Error(err.detail || 'Background upload failed');
+    }
+    return res.json();
+  }
+
+  var photoZone = document.getElementById('photoZone');
+  var audioZone = document.getElementById('audioZone');
+  var photoFile = document.getElementById('photoFile');
+  var audioFile = document.getElementById('audioFile');
+  var faceImg = document.getElementById('facePreviewImg');
+  var fpbPh = document.getElementById('fpbFacePlaceholder');
+  var faceTag = document.getElementById('faceStatusTag');
+
+  function wireDrop(zone, input, onPick) {
+    if (!zone || !input) return;
+    zone.addEventListener('click', function () { input.click(); });
+    zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('active'); });
+    zone.addEventListener('dragleave', function () { zone.classList.remove('active'); });
+    zone.addEventListener('drop', function (e) {
+      e.preventDefault();
+      zone.classList.remove('active');
+      var f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) onPick(f);
+    });
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      if (f) onPick(f);
+    });
+  }
+
+  wireDrop(photoZone, photoFile, function (file) {
+    photoZone.classList.add('active');
+    uploadPhoto(file).then(function (data) {
+      state.photo_path = data.path;
+      if (faceImg) {
+        faceImg.src = URL.createObjectURL(file);
+        faceImg.style.display = 'block';
+      }
+      if (fpbPh) fpbPh.style.display = 'none';
+      drawLandmarks(data.landmarks || []);
+      if (faceTag) faceTag.textContent = (data.landmarks && data.landmarks.length) + '-point mesh (API)';
+      toast('Photo OK — face detected');
+    }).catch(function (e) { toast(e.message, true); });
+  });
+
+  var bgZone = document.getElementById('bgZone');
+  var bgFile = document.getElementById('bgFile');
+  wireDrop(bgZone, bgFile, function (file) {
+    bgZone.classList.add('active');
+    uploadBackground(file).then(function (data) {
+      state.custom_bg_path = data.path;
+      toast('Background file ready');
+    }).catch(function (e) { toast(e.message, true); });
+  });
+
+  wireDrop(audioZone, audioFile, function (file) {
+    audioZone.classList.add('active');
+    uploadAudio(file).then(function (data) {
+      state.audio_path = data.path;
+      state.audioDuration = data.duration_sec || 0;
+      state.peaks = data.waveform_peaks || [];
+      renderStudioWave(state.peaks, '#6c63ff');
+      var tag = document.getElementById('audioTimeTag');
+      if (tag) tag.textContent = '0:00 / ' + fmtTime(state.audioDuration);
+      if (state.audioObj) {
+        try { state.audioObj.pause(); } catch (x) {}
+      }
+      state.audioObj = new Audio(URL.createObjectURL(file));
+      toast('Audio uploaded');
+    }).catch(function (e) { toast(e.message, true); });
+  });
+
+  var playBtn = document.getElementById('playAudioBtn');
+  var audioTrack = document.getElementById('audioProgressTrack');
+  var audioThumb = document.getElementById('audioProgressThumb');
+  if (playBtn) {
+    playBtn.addEventListener('click', function () {
+      if (!state.audioObj) {
+        toast('Upload audio first', true);
+        return;
+      }
+      if (state.audioObj.paused) state.audioObj.play();
+      else state.audioObj.pause();
+    });
+  }
+  function tickAudio() {
+    if (!state.audioObj) return;
+    var cur = state.audioObj.currentTime || 0;
+    var tot = state.audioDuration || state.audioObj.duration || 1;
+    var p = Math.min(1, cur / tot);
+    if (audioThumb) audioThumb.style.width = Math.round(p * 100) + '%';
+    var tag = document.getElementById('audioTimeTag');
+    if (tag) tag.textContent = fmtTime(cur) + ' / ' + fmtTime(tot);
+    requestAnimationFrame(tickAudio);
+  }
+  requestAnimationFrame(tickAudio);
+
+  if (audioTrack) {
+    audioTrack.addEventListener('click', function (e) {
+      if (!state.audioObj || !state.audioDuration) return;
+      var rect = audioTrack.getBoundingClientRect();
+      var x = (e.clientX - rect.left) / rect.width;
+      state.audioObj.currentTime = x * state.audioDuration;
+    });
+  }
+
+  function emotionFromUI() {
+    var el = document.querySelector('.emotion-grid .emo-btn.active');
+    if (!el) return 'neutral';
+    var t = el.textContent.replace(/[^a-z]/gi, '').toLowerCase();
+    if (t.indexOf('neutral') >= 0) return 'neutral';
+    if (t.indexOf('happy') >= 0) return 'happy';
+    if (t.indexOf('sad') >= 0) return 'sad';
+    if (t.indexOf('surprised') >= 0) return 'surprised';
+    if (t.indexOf('angry') >= 0) return 'angry';
+    if (t.indexOf('fearful') >= 0) return 'fearful';
+    return 'neutral';
+  }
+
+  function modelFromUI() {
+    var opt = document.querySelector('.model-opt.active .model-name');
+    if (!opt) return 'fomm_wav2lip';
+    var n = opt.textContent.trim().toLowerCase();
+    if (n.indexOf('wav2lip only') >= 0) return 'wav2lip_only';
+    if (n.indexOf('sadtalker') >= 0) return 'sadtalker';
+    return 'fomm_wav2lip';
+  }
+
+  function bgModeFromUI() {
+    var t = document.querySelector('.bg-tab.active');
+    if (!t) return 'remove';
+    var x = t.textContent.trim().toLowerCase();
+    if (x === 'blur') return 'blur';
+    if (x === 'custom') return 'custom';
+    if (x === 'keep') return 'keep';
+    return 'remove';
+  }
+
+  function num(id) {
+    var el = document.getElementById(id);
+    return el ? parseFloat(el.textContent) || 0 : 0;
+  }
+
+  function parseSliderDegrees(id) {
+    var el = document.querySelector('#' + id);
+    if (!el) return 0;
+    var m = el.textContent.match(/-?[0-9]+/);
+    return m ? parseInt(m[0], 10) : 0;
+  }
+
+  function exportFmt() {
+    var b = document.querySelector('.fmt-btn.active');
+    return b ? b.textContent.trim().toLowerCase() : 'mp4';
+  }
+
+  function exportRes() {
+    var b = document.querySelector('.res-btn.active');
+    return b ? b.textContent.trim().toLowerCase() : '720p';
+  }
+
+  function fpsFromUI() {
+    var el = document.getElementById('fpsVal');
+    if (!el) return 25;
+    var m = el.textContent.match(/[0-9]+/);
+    return m ? parseInt(m[0], 10) : 25;
+  }
+
+  const stageOrder = ['landmark_detect', 'fomm', 'wav2lip', 'bg_remove', 'compose'];
+
+  function updatePipelineUI(ev) {
+    var rows = document.querySelectorAll('.prog-stages .prog-stage');
+    var ix = stageOrder.indexOf(ev.stage);
+    if (ev.stage === 'queued') ix = -1;
+    var finished = ev.stage === 'done' || ev.status === 'completed';
+    rows.forEach(function (row, i) {
+      var fill = row.querySelector('.ps-fill');
+      var pct = row.querySelector('.ps-pct');
+      var p = 0;
+      var done = false;
+      if (finished) {
+        p = 100;
+        done = true;
+      } else if (ix < 0) {
+        p = 0;
+      } else if (i < ix) {
+        p = 100;
+        done = true;
+      } else if (i === ix) {
+        p = Math.min(100, ev.progress | 0);
+        done = p >= 100;
+      } else {
+        p = 0;
+      }
+      if (fill) {
+        fill.style.width = p + '%';
+        fill.className = 'ps-fill ' + (done ? 'done' : (p > 0 ? 'active' : 'idle'));
+      }
+      if (pct) pct.textContent = Math.round(p) + '%';
+    });
+
+    var est = document.getElementById('estGenTime');
+    if (est && ev.estimated_seconds_remaining != null) est.textContent = '~' + ev.estimated_seconds_remaining + 's';
+  }
+
+  function openResultWs(job_id) {
+    if (state.ws) {
+      try { state.ws.close(); } catch (e) {}
+    }
+    state.ws = new WebSocket(wsUrl(job_id));
+    state.ws.onmessage = function (m) {
+      try {
+        var ev = JSON.parse(m.data);
+        updatePipelineUI(ev);
+        var stTag = document.querySelector('.vh-label');
+        if (stTag) stTag.textContent = 'PREVIEW — ' + (ev.stage || '');
+        if (ev.status === 'completed') {
+          var v = document.getElementById('previewVideo');
+          if (v) {
+            v.src = API_BASE + '/api/result/' + job_id + '?t=' + Date.now();
+            v.style.display = 'block';
+            v.play().catch(function () {});
+          }
+          var sc = document.getElementById('syncScoreVal');
+          if (sc) sc.textContent = '—';
+          toast('Generation complete — video in preview');
+          state.ws.close();
+        }
+        if (ev.status === 'failed') {
+          toast(ev.error || 'Generation failed', true);
+          state.ws.close();
+        }
+      } catch (e) {}
+    };
+    state.ws.onerror = function () { toast('WebSocket error', true); };
+  }
+
+  var genBtn = document.getElementById('generateBtn');
+  if (genBtn) {
+    genBtn.addEventListener('click', async function () {
+      if (!state.photo_path || !state.audio_path) {
+        toast('Upload a photo and audio first', true);
+        return;
+      }
+      function degFromSpan(id) {
+        var el = document.getElementById(id);
+        if (!el) return 0;
+        var m = el.textContent.match(/-?[0-9]+/);
+        return m ? parseInt(m[0], 10) : 0;
+      }
+      function pctSpan(id) {
+        var el = document.getElementById(id);
+        if (!el) return 65;
+        var m = el.textContent.match(/[0-9]+/);
+        return m ? parseInt(m[0], 10) : 65;
+      }
+      var body = {
+        photo_path: state.photo_path,
+        audio_path: state.audio_path,
+        emotion: emotionFromUI(),
+        model: modelFromUI(),
+        bg_mode: bgModeFromUI(),
+        yaw: degFromSpan('yawVal'),
+        pitch: degFromSpan('pitchVal'),
+        roll: degFromSpan('rollVal'),
+        expression_intensity: pctSpan('intensityVal'),
+        resolution: exportRes(),
+        fps: fpsFromUI(),
+        export_format: exportFmt(),
+        custom_bg_path: (bgModeFromUI() === 'custom' && state.custom_bg_path) ? state.custom_bg_path : null
+      };
+      genBtn.disabled = true;
+      try {
+        var res = await fetch(API_BASE + '/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error((await res.text()) || 'Generate failed');
+        var out = await res.json();
+        state.job_id = out.job_id;
+        openResultWs(out.job_id);
+        if (window.__sfPoll) clearInterval(window.__sfPoll);
+        window.__sfPoll = setInterval(function () {
+          fetch(API_BASE + '/api/job/' + state.job_id + '/status')
+            .then(function (r) { return r.json(); })
+            .then(function (s) {
+              var est = document.getElementById('estGenTime');
+              if (est && s.estimated_seconds_remaining != null) {
+                est.textContent = '~' + s.estimated_seconds_remaining + 's';
+              }
+              if (s.status === 'completed' || s.status === 'failed') {
+                clearInterval(window.__sfPoll);
+              }
+            })
+            .catch(function () {});
+        }, 800);
+        toast('Job started');
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        genBtn.disabled = false;
+      }
+    });
+  }
+})();
+
+// EMOTION SELECT
+function selectEmo(btn) {
+  btn.closest('.emotion-grid').querySelectorAll('.emo-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// MODEL SELECT
+function selectModel(opt) {
+  document.querySelectorAll('.model-opt').forEach(o => {
+    o.classList.remove('active');
+    const dot = o.querySelector('.model-radio-dot');
+    if (dot) dot.style.display = 'none';
+  });
+  opt.classList.add('active');
+  const dot = opt.querySelector('.model-radio-dot');
+  if (dot) dot.style.display = 'block';
+}
+
+// BG TAB
+function selectTab(btn) {
+  btn.closest('.bg-tabs').querySelectorAll('.bg-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// UPLOAD TOGGLE
+function toggleUpload(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.toggle('active');
+}
+
+// RES / FORMAT
+function selectRes(btn) {
+  btn.closest('.res-options').querySelectorAll('.res-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+function selectFmt(btn) {
+  btn.closest('.fmt-options').querySelectorAll('.fmt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// VS OVERLAY BUTTONS
+document.querySelectorAll('.vs-ov-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.vs-ov-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+  });
+});
+
+// TIMELINE DRAG SIMULATION
+let isDragging = false;
+const playhead = document.querySelector('.tl-playhead');
+const tracks = document.querySelector('.tl-tracks');
+if (tracks && playhead) {
+  tracks.addEventListener('mousedown', e => { isDragging = true; });
+  document.addEventListener('mousemove', e => {
+    if (!isDragging || !tracks) return;
+    const rect = tracks.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    document.querySelectorAll('.tl-playhead').forEach(ph => {
+      ph.style.left = Math.round(x * 100) + '%';
+    });
+  });
+  document.addEventListener('mouseup', () => { isDragging = false; });
+}
+
+// NAV ACTIVE STATE
+const navLinks = document.querySelectorAll('.nav-link');
+const sections = document.querySelectorAll('section[id]');
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      navLinks.forEach(l => l.style.color = '');
+      const active = document.querySelector('.nav-link[href="#' + entry.target.id + '"]');
+      if (active) active.style.color = 'var(--accent2)';
+    }
+  });
+}, { threshold: 0.4 });
+sections.forEach(s => observer.observe(s));
+</script>
+</body>
+</html>

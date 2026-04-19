@@ -1,0 +1,51 @@
+# Full stack: Redis + FastAPI (Celery optional) + Vite dev server
+services:
+  redis:
+    image: redis:alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - SYNTHFACE_USE_MEMORY=0
+      - SYNTHFACE_INLINE=0
+      - SYNTHFACE_SERVE_STATIC=1
+      - SYNTHFACE_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000
+    volumes:
+      - ./backend/data/uploads:/app/backend/data/uploads
+      - ./backend/data/outputs:/app/backend/data/outputs
+      - ./backend/models:/app/backend/models
+    depends_on:
+      - redis
+    # Linux + NVIDIA runtime (uncomment on supported hosts):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_PROXY_TARGET=http://backend:8000
+    depends_on:
+      - backend
+
+volumes:
+  redis_data: {}

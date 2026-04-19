@@ -1,0 +1,35 @@
+# Full local deep learning inference (FOMM + Wav2Lip + SadTalker).
+# Install AFTER core backend/requirements.txt and PyTorch for your platform.
+#
+# 1) PyTorch (pick ONE — CPU or CUDA wheel from https://pytorch.org/get-started/locally/ )
+#    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+#
+# 2) Clone repos (or run bash setup.sh):
+#    backend/models/Wav2Lip
+#    backend/models/first-order-model
+#    backend/models/SadTalker
+#
+# 3) Download checkpoints per each project's README into backend/models/:
+#    - wav2lip_gan.pth
+#    - vox-cpk.pth.tar
+#    - SadTalker checkpoints/ (safetensors or .pth per upstream)
+#
+# 4) FOMM needs a driving video clip (MP4). Set:
+#    SYNTHFACE_FOMM_DRIVING_VIDEO=/path/to/driving.mp4
+#
+# 5) Install each repo's Python deps inside the same venv, e.g.:
+#    pip install -r backend/models/Wav2Lip/requirements.txt
+#    pip install -r backend/models/first-order-model/requirements.txt
+#    pip install -r backend/models/SadTalker/requirements.txt
+#
+# 6) Enable full pipeline:
+#    set SYNTHFACE_PIPELINE_MODE=full   (Windows)
+#    export SYNTHFACE_PIPELINE_MODE=full (Linux/macOS)
+
+numpy>=1.24
+scipy>=1.10
+tqdm>=4.65
+imageio>=2.31
+imageio-ffmpeg>=0.4
+PyYAML>=6.0
+scikit-image>=0.21

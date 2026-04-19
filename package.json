@@ -1,0 +1,13 @@
+{
+  "name": "synthface",
+  "private": true,
+  "description": "SynthFace — React studio + FastAPI backend",
+  "scripts": {
+    "dev": "python run.py",
+    "dev:ui": "npm run dev --prefix frontend",
+    "dev:api": "python run.py",
+    "start": "python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000",
+    "test": "python -m pytest tests -v",
+    "build:ui": "npm run build --prefix frontend"
+  }
+}
