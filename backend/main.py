@@ -1,12 +1,24 @@
 import asyncio
 import json
 import logging
+import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from .config import CORS_ORIGINS, OUTPUT_DIR, PROJECT_ROOT, REDIS_URL, SERVE_STATIC, USE_MEMORY_STORE
+from fastapi.responses import FileResponse, JSONResponse
+from .config import (
+    API_KEY,
+    CORS_ORIGINS,
+    OUTPUT_DIR,
+    PROJECT_ROOT,
+    RATE_LIMIT_ENABLED,
+    RATE_LIMIT_MAX_REQUESTS,
+    RATE_LIMIT_WINDOW_SECONDS,
+    REDIS_URL,
+    SERVE_STATIC,
+    USE_MEMORY_STORE,
+)
 from .redis_job import get_job, job_key
 from .routers.export import router as export_router
 from .routers.generate import router as generate_router
@@ -33,6 +45,39 @@ app.include_router(upload_router)
 app.include_router(generate_router)
 app.include_router(export_router)
 
+_rate_state: dict[tuple[str, str], list[float]] = {}
+
+
+def _client_ip(req: Request) -> str:
+    xff = req.headers.get("x-forwarded-for", "").strip()
+    if xff:
+        return xff.split(",")[0].strip() or "unknown"
+    c = req.client
+    return c.host if c else "unknown"
+
+
+@app.middleware("http")
+async def auth_and_rate_limit(request: Request, call_next):
+    path = request.url.path
+    # Keep health and static UI frictionless.
+    if path in ("/api/health", "/", "/synthface.html"):
+        return await call_next(request)
+
+    if API_KEY and request.headers.get("x-api-key", "").strip() != API_KEY:
+        return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+
+    if RATE_LIMIT_ENABLED:
+        now = time.time()
+        key = (_client_ip(request), path)
+        hits = _rate_state.setdefault(key, [])
+        cutoff = now - RATE_LIMIT_WINDOW_SECONDS
+        hits[:] = [t for t in hits if t >= cutoff]
+        if len(hits) >= RATE_LIMIT_MAX_REQUESTS:
+            return JSONResponse(status_code=429, content={"detail": "rate limit exceeded"})
+        hits.append(now)
+
+    return await call_next(request)
+
 
 @app.get("/api/health")
 def health() -> dict:
@@ -58,6 +103,9 @@ def download_result(job_id: str):
 
 @app.websocket("/ws/{job_id}")
 async def websocket_job(ws: WebSocket, job_id: str):
+    if API_KEY and ws.query_params.get("api_key", "").strip() != API_KEY:
+        await ws.close(code=4401)
+        return
     await ws.accept()
 
     async def send_snapshot() -> None:

@@ -12,15 +12,18 @@ export type ProgressStage =
   | "error";
 
 interface State {
+  photoId: string | null;
   photoPath: string | null;
   /** Server path to aligned face crop from photo upload (optional). */
   faceCropPath: string | null;
   photoPreviewUrl: string | null;
   landmarks: { x: number; y: number }[];
   landmarksDense: boolean;
+  audioId: string | null;
   audioPath: string | null;
   audioDuration: number;
   waveformPeaks: number[];
+  customBgId: string | null;
   customBgPath: string | null;
 
   emotion: string;
@@ -46,14 +49,15 @@ interface State {
   setTimelinePlayhead: (v: number) => void;
 
   setPhoto: (
+    fileId: string,
     path: string,
     preview: string,
     landmarks: { x: number; y: number }[],
     dense?: boolean,
     faceCropPath?: string | null,
   ) => void;
-  setAudio: (path: string, duration: number, peaks: number[]) => void;
-  setCustomBg: (path: string | null) => void;
+  setAudio: (fileId: string, path: string, duration: number, peaks: number[]) => void;
+  setCustomBg: (fileId: string | null, path: string | null) => void;
   setEmotion: (e: string) => void;
   setPose: (yaw: number, pitch: number, roll: number) => void;
   setIntensity: (n: number) => void;
@@ -68,14 +72,17 @@ interface State {
 }
 
 export const useSynthFaceStore = create<State>((set) => ({
+  photoId: null,
   photoPath: null,
   faceCropPath: null,
   photoPreviewUrl: null,
   landmarks: [],
   landmarksDense: false,
+  audioId: null,
   audioPath: null,
   audioDuration: 0,
   waveformPeaks: [],
+  customBgId: null,
   customBgPath: null,
 
   emotion: "neutral",
@@ -101,8 +108,9 @@ export const useSynthFaceStore = create<State>((set) => ({
 
   setTimelinePlayhead: (v) => set({ timelinePlayhead: Math.max(0, Math.min(1, v)) }),
 
-  setPhoto: (path, preview, landmarks, dense = false, faceCropPath) =>
+  setPhoto: (fileId, path, preview, landmarks, dense = false, faceCropPath) =>
     set({
+      photoId: fileId,
       photoPath: path,
       photoPreviewUrl: preview,
       landmarks,
@@ -118,10 +126,10 @@ export const useSynthFaceStore = create<State>((set) => ({
       resultVideoUrl: null,
     }),
 
-  setAudio: (path, duration, peaks) =>
-    set({ audioPath: path, audioDuration: duration, waveformPeaks: peaks }),
+  setAudio: (fileId, path, duration, peaks) =>
+    set({ audioId: fileId, audioPath: path, audioDuration: duration, waveformPeaks: peaks }),
 
-  setCustomBg: (path) => set({ customBgPath: path }),
+  setCustomBg: (fileId, path) => set({ customBgId: fileId, customBgPath: path }),
 
   setEmotion: (emotion) => set({ emotion }),
   setPose: (yaw, pitch, roll) => set({ yaw, pitch, roll }),

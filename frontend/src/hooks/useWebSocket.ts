@@ -1,7 +1,24 @@
 import { useEffect, useRef } from "react";
 import { useSynthFaceStore } from "@/store/useSynthFaceStore";
 
-export function useJobWebSocket(jobId: string | null) {
+function buildWsUrl(jobId: string): string {
+  const base = import.meta.env.VITE_API_BASE?.trim();
+  const apiKey = import.meta.env.VITE_API_KEY?.trim();
+  if (base) {
+    const u = new URL(base, window.location.origin);
+    u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+    u.pathname = `/ws/${jobId}`;
+    u.search = "";
+    if (apiKey) u.searchParams.set("api_key", apiKey);
+    return u.toString();
+  }
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const u = new URL(`${proto}//${window.location.host}/ws/${jobId}`);
+  if (apiKey) u.searchParams.set("api_key", apiKey);
+  return u.toString();
+}
+
+export function useJobWebSocket(jobId: string | null, onDisconnected?: () => void) {
   const wsRef = useRef<WebSocket | null>(null);
   const setProgress = useSynthFaceStore((s) => s.setProgress);
   const setResultUrl = useSynthFaceStore((s) => s.setResultUrl);
@@ -9,9 +26,7 @@ export function useJobWebSocket(jobId: string | null) {
   useEffect(() => {
     if (!jobId) return;
 
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const host = window.location.host;
-    const url = `${proto}//${host}/ws/${jobId}`;
+    const url = buildWsUrl(jobId);
 
     const ws = new WebSocket(url);
     wsRef.current = ws;
@@ -43,12 +58,13 @@ export function useJobWebSocket(jobId: string | null) {
     };
 
     ws.onerror = () => {
-      setProgress("error", 0, "failed", "WebSocket error");
+      onDisconnected?.();
     };
+    ws.onclose = () => onDisconnected?.();
 
     return () => {
       ws.close();
       wsRef.current = null;
     };
-  }, [jobId, setProgress, setResultUrl]);
+  }, [jobId, onDisconnected, setProgress, setResultUrl]);
 }

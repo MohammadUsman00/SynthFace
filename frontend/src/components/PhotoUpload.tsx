@@ -6,6 +6,7 @@ import { useSynthFaceStore } from "@/store/useSynthFaceStore";
 export function PhotoUpload() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [zoneActive, setZoneActive] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const setPhoto = useSynthFaceStore((s) => s.setPhoto);
   const preview = useSynthFaceStore((s) => s.photoPreviewUrl);
   const landmarks = useSynthFaceStore((s) => s.landmarks);
@@ -16,6 +17,7 @@ export function PhotoUpload() {
     fd.append("file", file);
     fd.append("dense", "true");
     const { data } = await api.post<{
+      file_id: string;
       path: string;
       face_crop_path?: string | null;
       landmarks: { x: number; y: number }[];
@@ -24,11 +26,15 @@ export function PhotoUpload() {
     const pts = data.landmarks_full?.length ? data.landmarks_full : data.landmarks;
     const url = URL.createObjectURL(file);
     if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
-    setPhoto(data.path, url, pts, Boolean(data.landmarks_full?.length), data.face_crop_path ?? null);
+    setPhoto(data.file_id, data.path, url, pts, Boolean(data.landmarks_full?.length), data.face_crop_path ?? null);
+    setErr(null);
   };
 
   const onPick = (file: File) => {
-    void upload(file);
+    void upload(file).catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : "Photo upload failed";
+      setErr(msg);
+    });
   };
 
   return (
@@ -110,6 +116,11 @@ export function PhotoUpload() {
             : "Face mesh pending"}
         </div>
       </div>
+      {err ? (
+        <div style={{ marginTop: 8, fontSize: 12, color: "#fca5a5" }}>
+          {err}
+        </div>
+      ) : null}
     </>
   );
 }
