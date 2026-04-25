@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+.env
+.env.*
+!.env.example
+
+# Test / tools
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node (root scripts + frontend)
+node_modules/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Runtime data (uploads, outputs, local jobs)
+backend/data/uploads/
+backend/data/outputs/
+
+# OS / IDE
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Model weights (large; download locally)
+backend/models/**/*.pth
+backend/models/**/*.pth.tar
+backend/models/**/*.ckpt
+backend/models/**/*.safetensors

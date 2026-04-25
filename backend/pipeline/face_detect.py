@@ -26,12 +26,52 @@ class FaceDetectResult:
     error: str | None = None
 
 
+def _fallback_landmarks_from_box(
+    x: int,
+    y: int,
+    fw: int,
+    fh: int,
+    img_w: int,
+    img_h: int,
+) -> list[dict[str, float]]:
+    # Coarse synthetic points so the UI can still visualize a face region
+    # when MediaPipe is unavailable on this Python/platform combo.
+    px = [0.12, 0.5, 0.88, 0.28, 0.72, 0.5, 0.34, 0.66]
+    py = [0.18, 0.1, 0.18, 0.42, 0.42, 0.6, 0.8, 0.8]
+    out: list[dict[str, float]] = []
+    for rx, ry in zip(px, py):
+        ax = float(x + fw * rx) / float(max(1, img_w))
+        ay = float(y + fh * ry) / float(max(1, img_h))
+        out.append({"x": max(0.0, min(1.0, ax)), "y": max(0.0, min(1.0, ay)), "z": 0.0})
+    return out
+
+
+def _detect_face_fallback(image_bgr: np.ndarray) -> FaceDetectResult:
+    h, w = image_bgr.shape[:2]
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    detector = cv2.CascadeClassifier(cascade_path)
+    if detector.empty():
+        return FaceDetectResult(False, 0, w, h, [], None, "mediapipe not available and haarcascade load failed")
+
+    faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(64, 64))
+    if len(faces) == 0:
+        return FaceDetectResult(False, 0, w, h, [], None, "no face detected (opencv fallback)")
+    if len(faces) != 1:
+        return FaceDetectResult(False, int(len(faces)), w, h, [], None, f"expected 1 face, found {len(faces)}")
+
+    x, y, fw, fh = [int(v) for v in faces[0]]
+    crop_box = (x, y, max(1, fw), max(1, fh))
+    pts = _fallback_landmarks_from_box(x, y, fw, fh, w, h)
+    return FaceDetectResult(True, 1, w, h, pts, crop_box, "mediapipe not available (opencv fallback)")
+
+
 def detect_face_mesh(image_bgr: np.ndarray) -> FaceDetectResult:
     if image_bgr is None or image_bgr.size == 0:
         return FaceDetectResult(False, 0, 0, 0, [], None, "empty image")
     h, w = image_bgr.shape[:2]
     if _mp_face is None:
-        return FaceDetectResult(False, 0, w, h, [], None, "mediapipe not available")
+        return _detect_face_fallback(image_bgr)
 
     rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
     opts: dict = dict(static_image_mode=True, max_num_faces=4, min_detection_confidence=0.5)

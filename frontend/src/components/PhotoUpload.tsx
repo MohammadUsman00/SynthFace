@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { AxiosError } from "axios";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useSynthFaceStore } from "@/store/useSynthFaceStore";
@@ -32,7 +33,11 @@ export function PhotoUpload() {
 
   const onPick = (file: File) => {
     void upload(file).catch((e: unknown) => {
-      const msg = e instanceof Error ? e.message : "Photo upload failed";
+      const err = e as AxiosError<{ detail?: string }> | Error;
+      const msg =
+        (typeof (err as AxiosError<{ detail?: string }>).response?.data?.detail === "string" &&
+          (err as AxiosError<{ detail?: string }>).response?.data?.detail) ||
+        (err instanceof Error ? err.message : "Photo upload failed");
       setErr(msg);
     });
   };
