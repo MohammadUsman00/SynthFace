@@ -61,6 +61,7 @@ function WaveformBars({ peaks, accent, count }: { peaks: number[]; accent: strin
 
 export function AudioUpload() {
   const [zoneActive, setZoneActive] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [pos, setPos] = useState(0);
@@ -82,11 +83,13 @@ export function AudioUpload() {
     const fd = new FormData();
     fd.append("file", file, file.name);
     const { data } = await api.post<{
+      file_id: string;
       path: string;
       duration_sec: number;
       waveform_peaks: number[];
     }>("/api/upload/audio", fd);
-    setAudio(data.path, data.duration_sec, data.waveform_peaks);
+    setAudio(data.file_id, data.path, data.duration_sec, data.waveform_peaks);
+    setErr(null);
   };
 
   useEffect(() => {
@@ -139,8 +142,14 @@ export function AudioUpload() {
       stream.getTracks().forEach((t) => t.stop());
       const blob = new Blob(chunksRef.current, { type: "audio/webm" });
       const f = new File([blob], "recording.webm", { type: blob.type });
-      await processFile(f);
-      setRecState("idle");
+      try {
+        await processFile(f);
+      } catch (error: unknown) {
+        const msg = error instanceof Error ? error.message : "Recorded audio upload failed";
+        setErr(msg);
+      } finally {
+        setRecState("idle");
+      }
     };
     mr.start();
     setRecState("recording");
@@ -173,7 +182,12 @@ export function AudioUpload() {
           e.preventDefault();
           setZoneActive(false);
           const f = e.dataTransfer.files?.[0];
-          if (f) void processFile(f);
+          if (f) {
+            void processFile(f).catch((error: unknown) => {
+              const msg = error instanceof Error ? error.message : "Audio upload failed";
+              setErr(msg);
+            });
+          }
         }}
       >
         <div className="uz-icon">🎵</div>
@@ -189,12 +203,25 @@ export function AudioUpload() {
           style={{ flex: "none", padding: "6px 12px" }}
           onClick={(e) => {
             e.stopPropagation();
-            recState === "recording" ? stopRecord() : void startRecord();
+            if (recState === "recording") {
+              stopRecord();
+              return;
+            }
+            void startRecord().catch((error: unknown) => {
+              const msg = error instanceof Error ? error.message : "Microphone access failed";
+              setErr(msg);
+              setRecState("idle");
+            });
           }}
         >
           {recState === "recording" ? "Stop recording" : "Record mic"}
         </button>
       </div>
+      {err ? (
+        <div style={{ marginBottom: 8, fontSize: 12, color: "#fca5a5" }}>
+          {err}
+        </div>
+      ) : null}
       <input
         id="sf-audio-file"
         type="file"
@@ -204,7 +231,12 @@ export function AudioUpload() {
         aria-hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) void processFile(f);
+          if (f) {
+            void processFile(f).catch((error: unknown) => {
+              const msg = error instanceof Error ? error.message : "Audio upload failed";
+              setErr(msg);
+            });
+          }
         }}
       />
 

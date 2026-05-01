@@ -19,6 +19,7 @@ const GITHUB_HREF = import.meta.env.VITE_GITHUB_URL ?? "https://github.com";
 export default function App() {
   const { generate } = useGeneration();
   const est = useSynthFaceStore((s) => s.estSeconds);
+  const jobStatus = useSynthFaceStore((s) => s.jobStatus);
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
   const [cudaReady, setCudaReady] = useState<boolean | null>(null);
 
@@ -329,8 +330,14 @@ export default function App() {
                 </div>
               </div>
 
-              <button type="button" className="generate-btn" id="generateBtn" onClick={() => void onGenerate()}>
-                ⚡ Generate Video
+              <button
+                type="button"
+                className="generate-btn"
+                id="generateBtn"
+                onClick={() => void onGenerate()}
+                disabled={jobStatus === "queued" || jobStatus === "running"}
+              >
+                {jobStatus === "queued" || jobStatus === "running" ? "⏳ Generating..." : "⚡ Generate Video"}
               </button>
             </div>
           </div>

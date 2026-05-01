@@ -36,6 +36,25 @@ services:
     #           count: 1
     #           capabilities: [gpu]
 
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: celery -A backend.celery_app worker --pool=solo -l info
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - SYNTHFACE_USE_MEMORY=0
+      - SYNTHFACE_INLINE=0
+      - SYNTHFACE_SERVE_STATIC=0
+    volumes:
+      - ./backend/data/uploads:/app/backend/data/uploads
+      - ./backend/data/outputs:/app/backend/data/outputs
+      - ./backend/models:/app/backend/models
+    depends_on:
+      - redis
+
   frontend:
     build:
       context: ./frontend
@@ -46,6 +65,7 @@ services:
       - VITE_PROXY_TARGET=http://backend:8000
     depends_on:
       - backend
+      - worker
 
 volumes:
   redis_data: {}

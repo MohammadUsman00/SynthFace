@@ -44,6 +44,15 @@ CORS_ORIGINS = os.environ.get(
     ","
 )  # Vite dev server + FastAPI static
 
+# Security controls (safe defaults for local dev)
+API_KEY = os.environ.get("SYNTHFACE_API_KEY", "").strip()
+RATE_LIMIT_ENABLED = os.environ.get("SYNTHFACE_RATE_LIMIT", "1") == "1"
+RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get("SYNTHFACE_RATE_LIMIT_WINDOW_SECONDS", "60"))
+RATE_LIMIT_MAX_REQUESTS = int(os.environ.get("SYNTHFACE_RATE_LIMIT_MAX_REQUESTS", "120"))
+
+# Legacy compatibility switch. Keep disabled for safer deployments.
+ALLOW_EXTERNAL_PATHS = os.environ.get("SYNTHFACE_ALLOW_EXTERNAL_PATHS", "0") == "1"
+
 # External repo paths (optional; setup.sh clones into models/)
 FOMM_REPO = Path(os.environ.get("SYNTHFACE_FOMM_REPO", MODELS_DIR / "first-order-model"))
 WAV2LIP_REPO = Path(os.environ.get("SYNTHFACE_WAV2LIP_REPO", MODELS_DIR / "Wav2Lip"))

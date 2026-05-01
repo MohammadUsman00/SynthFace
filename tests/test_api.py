@@ -50,29 +50,49 @@ def test_generate_invalid_paths(client):
     assert r.status_code == 400
 
 
-def test_generate_invalid_face_crop(client, tmp_path):
+def test_generate_invalid_face_crop(client, tmp_path, monkeypatch):
+    from backend.pipeline.face_detect import FaceDetectResult
+
+    monkeypatch.setattr(
+        "backend.routers.upload.analyze_photo",
+        lambda _p: FaceDetectResult(True, 1, 400, 400, [{"x": 0.5, "y": 0.5, "z": 0}], (0, 0, 120, 120), None),
+    )
     ph = tmp_path / "p.jpg"
     ph.write_bytes(b"\xff\xd8" + b"\x00" * 300)
     au = tmp_path / "a.wav"
     _write_min_wav(au)
+    rp = client.post("/api/upload/photo", files={"file": ("p.jpg", ph.read_bytes(), "image/jpeg")})
+    assert rp.status_code == 200
+    ra = client.post("/api/upload/audio", files={"file": ("a.wav", au.read_bytes(), "audio/wav")})
+    assert ra.status_code == 200
     r = client.post(
         "/api/generate",
         json={
-            "photo_path": str(ph),
-            "audio_path": str(au),
+            "photo_id": rp.json()["file_id"],
+            "audio_id": ra.json()["file_id"],
             "face_crop_path": "/no/such/face.jpg",
         },
     )
     assert r.status_code == 400
 
 
-def test_generate_model_routes_equivalent(client, tmp_path):
+def test_generate_model_routes_equivalent(client, tmp_path, monkeypatch):
+    from backend.pipeline.face_detect import FaceDetectResult
+
+    monkeypatch.setattr(
+        "backend.routers.upload.analyze_photo",
+        lambda _p: FaceDetectResult(True, 1, 400, 400, [{"x": 0.5, "y": 0.5, "z": 0}], (0, 0, 120, 120), None),
+    )
     ph = tmp_path / "p.jpg"
     ph.write_bytes(b"\xff\xd8" + b"\x00" * 300)
     au = tmp_path / "a.wav"
     _write_min_wav(au)
+    rp = client.post("/api/upload/photo", files={"file": ("p.jpg", ph.read_bytes(), "image/jpeg")})
+    assert rp.status_code == 200
+    ra = client.post("/api/upload/audio", files={"file": ("a.wav", au.read_bytes(), "audio/wav")})
+    assert ra.status_code == 200
     for url in ("/api/generate/wav2lip-only", "/api/generate/fomm-wav2lip", "/api/generate/sadtalker"):
-        r = client.post(url, json={"photo_path": str(ph), "audio_path": str(au)})
+        r = client.post(url, json={"photo_id": rp.json()["file_id"], "audio_id": ra.json()["file_id"]})
         assert r.status_code == 200, url
         assert "job_id" in r.json()
 
@@ -146,17 +166,17 @@ def test_full_generate_pipeline_mock_ffmpeg(client, monkeypatch, tmp_path):
 
     r = client.post("/api/upload/photo", files={"file": ("p.jpg", ph.read_bytes(), "image/jpeg")})
     assert r.status_code == 200
-    photo_path = r.json()["path"]
+    photo_id = r.json()["file_id"]
 
     r = client.post("/api/upload/audio", files={"file": ("a.wav", au.read_bytes(), "audio/wav")})
     assert r.status_code == 200
-    audio_path = r.json()["path"]
+    audio_id = r.json()["file_id"]
 
     r = client.post(
         "/api/generate",
         json={
-            "photo_path": photo_path,
-            "audio_path": audio_path,
+            "photo_id": photo_id,
+            "audio_id": audio_id,
             "bg_mode": "keep",
             "model": "wav2lip_only",
         },
@@ -192,4 +212,13 @@ def _write_min_wav(path: Path) -> None:
 def test_export_not_found(client):
     r = client.post("/api/export", json={"job_id": "missing_job_id_xyz", "resolution": "720p", "fps": 25, "format": "mp4"})
     assert r.status_code == 404
+
+
+def test_generate_rejects_external_paths(client, tmp_path):
+    ph = tmp_path / "p.jpg"
+    ph.write_bytes(b"\xff\xd8" + b"\x00" * 300)
+    au = tmp_path / "a.wav"
+    _write_min_wav(au)
+    r = client.post("/api/generate", json={"photo_path": str(ph), "audio_path": str(au)})
+    assert r.status_code == 400
 

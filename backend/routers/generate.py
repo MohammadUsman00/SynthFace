@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ..config import INLINE_GENERATION
+from ..config import ALLOWED_AUDIO, ALLOWED_BG, ALLOWED_PHOTO, ALLOW_EXTERNAL_PATHS, INLINE_GENERATION, UPLOAD_DIR
 from ..pipeline.runner import run_generation
 from ..redis_job import get_job, set_job
 
@@ -13,8 +13,13 @@ router = APIRouter(tags=["generate"])
 
 
 class GenerateBody(BaseModel):
-    photo_path: str
-    audio_path: str
+    # Preferred secure inputs (server-issued IDs from upload endpoints).
+    photo_id: str | None = None
+    audio_id: str | None = None
+    background_id: str | None = None
+    # Legacy path fields (kept for compatibility, restricted to upload dir by default).
+    photo_path: str | None = None
+    audio_path: str | None = None
     face_crop_path: str | None = None
     emotion: str = "neutral"
     model: str = "fomm_wav2lip"  # fomm_wav2lip | wav2lip_only | sadtalker
@@ -29,25 +34,70 @@ class GenerateBody(BaseModel):
     custom_bg_path: str | None = None
 
 
-def _validate_paths(body: GenerateBody) -> None:
-    photo = Path(body.photo_path)
-    audio = Path(body.audio_path)
+def _is_inside(base: Path, candidate: Path) -> bool:
+    try:
+        candidate.resolve().relative_to(base.resolve())
+        return True
+    except Exception:
+        return False
+
+
+def _resolve_upload(file_id: str, allowed_exts: set[str], prefix: str = "") -> Path | None:
+    clean = file_id.strip()
+    if not clean:
+        return None
+    for ext in sorted(allowed_exts):
+        p = UPLOAD_DIR / f"{prefix}{clean}{ext}"
+        if p.is_file():
+            return p
+    return None
+
+
+def _validate_paths(body: GenerateBody) -> tuple[Path, Path, Path | None, Path | None]:
+    photo = _resolve_upload(body.photo_id, ALLOWED_PHOTO) if body.photo_id else None
+    audio = _resolve_upload(body.audio_id, ALLOWED_AUDIO) if body.audio_id else None
+    custom_bg = _resolve_upload(body.background_id, ALLOWED_BG, prefix="bg_") if body.background_id else None
+    face_crop = (UPLOAD_DIR / f"{body.photo_id}_face.jpg") if body.photo_id else None
+    if face_crop and not face_crop.is_file():
+        face_crop = None
+
+    if body.photo_path and not photo:
+        photo = Path(body.photo_path)
+    if body.audio_path and not audio:
+        audio = Path(body.audio_path)
+    if body.custom_bg_path and not custom_bg:
+        custom_bg = Path(body.custom_bg_path)
+    if body.face_crop_path:
+        face_crop = Path(body.face_crop_path)
+
+    if not photo:
+        raise HTTPException(400, detail="photo is required (photo_id or photo_path)")
+    if not audio:
+        raise HTTPException(400, detail="audio is required (audio_id or audio_path)")
+
     if not photo.is_file():
         raise HTTPException(400, detail=f"photo not found: {photo}")
     if not audio.is_file():
         raise HTTPException(400, detail=f"audio not found: {audio}")
-    if body.custom_bg_path:
-        bgp = Path(body.custom_bg_path)
-        if not bgp.is_file():
-            raise HTTPException(400, detail=f"background file not found: {bgp}")
-    if body.face_crop_path:
-        fc = Path(body.face_crop_path)
-        if not fc.is_file():
-            raise HTTPException(400, detail=f"face_crop_path not found: {fc}")
+    if custom_bg and not custom_bg.is_file():
+        raise HTTPException(400, detail=f"background file not found: {custom_bg}")
+    if face_crop and not face_crop.is_file():
+        raise HTTPException(400, detail=f"face_crop_path not found: {face_crop}")
+
+    if not ALLOW_EXTERNAL_PATHS:
+        for p in (photo, audio):
+            if not _is_inside(UPLOAD_DIR, p):
+                raise HTTPException(400, detail="paths must be uploaded assets; use photo_id/audio_id")
+        if custom_bg and not _is_inside(UPLOAD_DIR, custom_bg):
+            raise HTTPException(400, detail="custom background must be uploaded asset; use background_id")
+        if face_crop and not _is_inside(UPLOAD_DIR, face_crop):
+            raise HTTPException(400, detail="face crop must be inside upload directory")
+
+    return photo.resolve(), audio.resolve(), face_crop.resolve() if face_crop else None, custom_bg.resolve() if custom_bg else None
 
 
 def _dispatch_generation(body: GenerateBody) -> dict:
-    _validate_paths(body)
+    photo, audio, face_crop, custom_bg = _validate_paths(body)
 
     job_id = uuid.uuid4().hex
     set_job(
@@ -57,15 +107,15 @@ def _dispatch_generation(body: GenerateBody) -> dict:
         progress=0,
         message="",
         error="",
-        photo_path=body.photo_path,
-        audio_path=body.audio_path,
+        photo_path=str(photo),
+        audio_path=str(audio),
         result_path="",
         extra=body.model_dump(),
     )
     payload = {
-        "photo_path": body.photo_path,
-        "audio_path": body.audio_path,
-        "face_crop_path": body.face_crop_path,
+        "photo_path": str(photo),
+        "audio_path": str(audio),
+        "face_crop_path": str(face_crop) if face_crop else None,
         "emotion": body.emotion,
         "model": body.model,
         "bg_mode": body.bg_mode,
@@ -76,7 +126,7 @@ def _dispatch_generation(body: GenerateBody) -> dict:
         "resolution": body.resolution,
         "fps": body.fps,
         "format": body.export_format,
-        "custom_bg_path": body.custom_bg_path,
+        "custom_bg_path": str(custom_bg) if custom_bg else None,
     }
     if INLINE_GENERATION:
         threading.Thread(target=run_generation, args=(job_id, payload), daemon=True).start()

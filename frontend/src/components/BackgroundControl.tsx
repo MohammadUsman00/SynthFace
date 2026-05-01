@@ -16,6 +16,7 @@ export function BackgroundControl() {
   const setBgMode = useSynthFaceStore((s) => s.setBgMode);
   const setCustomBg = useSynthFaceStore((s) => s.setCustomBg);
   const [zoneActive, setZoneActive] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault();
@@ -24,8 +25,14 @@ export function BackgroundControl() {
     if (!f) return;
     const fd = new FormData();
     fd.append("file", f);
-    const { data } = await api.post<{ path: string }>("/api/upload/background", fd);
-    setCustomBg(data.path);
+    try {
+      const { data } = await api.post<{ file_id: string; path: string }>("/api/upload/background", fd);
+      setCustomBg(data.file_id, data.path);
+      setErr(null);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : "Background upload failed";
+      setErr(msg);
+    }
   };
 
   return (
@@ -71,11 +78,23 @@ export function BackgroundControl() {
           if (!f) return;
           const fd = new FormData();
           fd.append("file", f);
-          const { data } = await api.post<{ path: string }>("/api/upload/background", fd);
-          setCustomBg(data.path);
+          try {
+            const { data } = await api.post<{ file_id: string; path: string }>("/api/upload/background", fd);
+            setCustomBg(data.file_id, data.path);
+            setErr(null);
+          } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Background upload failed";
+            setErr(msg);
+            return;
+          }
           setBgMode("custom");
         }}
       />
+      {err ? (
+        <div style={{ marginTop: 8, fontSize: 12, color: "#fca5a5" }}>
+          {err}
+        </div>
+      ) : null}
     </>
   );
 }

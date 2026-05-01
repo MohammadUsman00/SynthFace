@@ -171,11 +171,7 @@ docker compose up --build
 - **API:** http://localhost:8000  
 - **UI:** http://localhost:5173  
 
-The backend service sets **`SYNTHFACE_USE_MEMORY=0`** and **`SYNTHFACE_INLINE=0`**. If you rely on Celery, start a worker:
-
-```bash
-docker compose exec backend celery -A backend.celery_app worker --pool=solo -l info
-```
+Compose now includes a dedicated **`worker`** service for Celery by default.
 
 On **Linux** with NVIDIA Container Toolkit, you can uncomment the GPU **`deploy.resources`** block in `docker-compose.yml`.
 
@@ -201,6 +197,11 @@ Generation **`model`** field (and dedicated POST routes): **`fomm_wav2lip`**, **
 | `SYNTHFACE_INLINE` | `1` *(default)* — pipeline in a background thread; `0` — dispatch Celery tasks |
 | `SYNTHFACE_SERVE_STATIC` | `1` *(default)* — serve `synthface.html` at `/`; `0` — API only |
 | `SYNTHFACE_CORS_ORIGINS` | Comma-separated allowed browser origins (defaults include Vite and local API hosts) |
+| `SYNTHFACE_API_KEY` | Optional API key; when set, clients must send `x-api-key` (WS: `?api_key=...`) |
+| `SYNTHFACE_RATE_LIMIT` | `1` *(default)* enables in-process per-IP+route limiting |
+| `SYNTHFACE_RATE_LIMIT_WINDOW_SECONDS` | Rate-limit window size in seconds (default `60`) |
+| `SYNTHFACE_RATE_LIMIT_MAX_REQUESTS` | Max requests per window per IP+route (default `120`) |
+| `SYNTHFACE_ALLOW_EXTERNAL_PATHS` | `0` *(default)* blocks arbitrary local file paths in generation requests |
 
 Additional paths and checkpoints are documented in **`backend/config.py`**. Defaults for local development are also set in **`run.py`**.
 
@@ -213,7 +214,7 @@ Additional paths and checkpoints are documented in **`backend/config.py`**. Defa
 | POST | `/api/upload/photo` — form field **`file`**; optional form **`dense=true`** for full mesh XY |
 | POST | `/api/upload/audio` |
 | POST | `/api/upload/background` |
-| POST | `/api/generate` |
+| POST | `/api/generate` — preferred payload: `photo_id`, `audio_id`, optional `background_id`; legacy `*_path` fields are restricted |
 | POST | `/api/generate/fomm-wav2lip` |
 | POST | `/api/generate/wav2lip-only` |
 | POST | `/api/generate/sadtalker` |
